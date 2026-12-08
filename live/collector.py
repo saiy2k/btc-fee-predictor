@@ -1,0 +1,170 @@
+"""Live fee benchmark collector (TECH_DESIGN sections 4.1, 4.2, 4.6).
+
+    uv run python -m live.collector
+
+For each new block N it stores the block, freezes a mempool snapshot and the
+external quotes, asks every contestant for a bid, writes the bids with their
+own timestamps, then scores whatever has matured. Bids are never backfilled:
+blocks that arrive while the collector is down get their statistics filled in
+(outcomes are facts) but no bids, and the outage is recorded in `gaps`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sqlite3
+import time
+import traceback
+
+from core.threshold import is_full, threshold
+from live.adapters import ADAPTERS, MAX_HORIZON, Inputs
+from live.db import connect
+from live.scorer import rebuild, score_matured, unscore_from
+from live.sources import Sources
+
+CONTEXT_BLOCKS = 8  # recent blocks kept on record so the averages have data
+
+
+def log(msg: str) -> None:
+    print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+def store_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen: float | None) -> None:
+    stats = src.block_stats(block)
+    height, weight = block["height"], block["weight"]
+    con.execute(
+        "insert or replace into blocks values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (height, block["id"], block.get("previousblockhash"), block["timestamp"], first_seen,
+         block["tx_count"], weight, int(is_full(weight)),
+         stats["fee_min"], stats["fee_p10"], stats["fee_p25"], stats["fee_p50"], stats["fee_p75"], stats["fee_p90"],
+         threshold(height, weight, block["tx_count"], stats["fee_p10"]),
+         stats["fee_source"], str(block["extras"].get("feeRange"))),
+    )
+    con.commit()
+
+
+def refresh_recent(con: sqlite3.Connection, src: Sources, tip: int, lookback: int = 12) -> None:
+    """Ask again for blocks whose figures came from the fallback source.
+
+    The better figures often appear minutes after a block is mined. Scores
+    that used the old threshold are dropped and recomputed; bids are untouched.
+    """
+    stale = con.execute("select height, hash, first_seen from blocks where height > ? and height < ? and fee_source != 'api'",
+                        (tip - lookback, tip)).fetchall()
+    for r in stale:
+        block = src.block(r["hash"])
+        if any(not float(x).is_integer() for x in block["extras"]["feeRange"]):
+            store_block(con, src, block, r["first_seen"])
+            unscore_from(con, r["height"] + 1, MAX_HORIZON)
+
+
+def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
+    """Record a block we did not see arrive. No first_seen, no bids."""
+    if con.execute("select 1 from blocks where height = ?", (height,)).fetchone() is None:
+        store_block(con, src, src.block(src.hash_at(height)), None)
+
+
+def safe(fetch) -> str | None:
+    try:
+        return fetch()
+    except Exception as e:  # a failed feed is recorded as an error bid, never fatal
+        log(f"  feed failed: {e}")
+        return None
+
+
+def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen: float) -> None:
+    height, block_hash = block["height"], block["id"]
+
+    prev = con.execute("select hash from blocks where height = ?", (height - 1,)).fetchone()
+    if prev is not None and prev["hash"] != block.get("previousblockhash"):
+        log(f"  reorganisation: block {height - 1} replaced")
+        con.execute("insert into stale_blocks values (?,?,?)", (height - 1, prev["hash"], time.time()))
+        con.execute("update bids set status = 'reorged' where tip_hash = ?", (prev["hash"],))
+        con.execute("delete from blocks where height = ?", (height - 1,))
+        con.commit()
+        unscore_from(con, height - 1, MAX_HORIZON)
+        fill_block(con, src, height - 1)
+
+    store_block(con, src, block, first_seen)
+    row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
+
+    snapshot = {"mempool": safe(src.mempool), "mempool_blocks": safe(src.mempool_blocks), "johoe": safe(src.johoe_latest)}
+    con.execute("insert or replace into snapshots values (?,?,?,?,?,?)",
+                (height, block_hash, time.time(), snapshot["mempool"], snapshot["mempool_blocks"], snapshot["johoe"]))
+    quotes = {"mempool_precise": safe(src.fees_precise), "mempool_recommended": safe(src.fees_recommended),
+              "core": safe(src.core_estimates)}
+
+    recent = con.execute("select height, threshold from blocks where height <= ? order by height desc limit ?",
+                         (height, CONTEXT_BLOCKS)).fetchall()
+    contiguous = [r for i, r in enumerate(recent) if r["height"] == height - i]
+    inputs = Inputs(height, block_hash, [r["threshold"] for r in reversed(contiguous)], quotes, snapshot)
+
+    for a in ADAPTERS:
+        try:
+            feerate, raw = a.bid(inputs)
+            status = "on_time"
+        except Exception as e:
+            feerate, raw, status = None, repr(e), "error"
+        con.execute(
+            "insert or ignore into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
+            " values (?,?,?,?,?,?,?,?,?)",
+            (height, block_hash, a.contestant, a.version, a.horizon_k, feerate, time.time(), status, raw))
+    con.commit()
+
+    # If the next block arrived while these bids were being made, they may have
+    # seen information from after their own block. Mark them late.
+    if src.tip_hash() != block_hash:
+        con.execute("update bids set status = 'late' where tip_hash = ? and status = 'on_time'", (block_hash,))
+        con.commit()
+        log("  next block arrived during bidding; bids marked late")
+
+    bid_delay = time.time() - first_seen
+    refresh_recent(con, src, height)
+    scored = score_matured(con)
+    log(f"block {height}: threshold {row['threshold']:.3f} sat/vB "
+        f"({'full' if row['is_full'] else 'not full'}, p10 {row['fee_p10']:.3f}, source {row['fee_source']}), "
+        f"{len(ADAPTERS)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")
+
+
+def run(poll: float, max_blocks: int | None) -> None:
+    con, src = connect(), Sources()
+    rebuild(con)   # thresholds and scores always follow the current rule
+    last = con.execute("select height, hash from blocks order by height desc limit 1").fetchone()
+    tip = src.block(src.tip_hash())
+
+    if last is not None and tip["height"] > last["height"]:
+        con.execute("insert into gaps values (?,?,?)", (time.time(), last["height"], tip["height"]))
+        con.commit()
+        log(f"collector was down for blocks {last['height'] + 1}-{tip['height']}; recorded as a gap")
+        for h in range(last["height"] + 1, min(last["height"] + MAX_HORIZON, tip["height"]) + 1):
+            fill_block(con, src, h)   # lets bids made before the outage be scored
+    for h in range(tip["height"] - CONTEXT_BLOCKS + 1, tip["height"] + 1):
+        fill_block(con, src, h)
+    score_matured(con)
+    last_hash, last_height = tip["id"], tip["height"]
+    log(f"watching from block {last_height}; first bids come with the next block")
+
+    seen_blocks = 0
+    while max_blocks is None or seen_blocks < max_blocks:
+        time.sleep(poll)
+        try:
+            tip_hash = src.tip_hash()
+            if tip_hash == last_hash:
+                continue
+            first_seen = time.time()
+            block = src.block(tip_hash)
+            for h in range(last_height + 1, block["height"]):   # more than one block since the last poll
+                fill_block(con, src, h)
+            on_new_block(con, src, block, first_seen)
+            last_hash, last_height = block["id"], block["height"]
+            seen_blocks += 1
+        except Exception:
+            log("error, will retry:\n" + traceback.format_exc())
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--poll", type=float, default=10, help="seconds between tip checks")
+    ap.add_argument("--max-blocks", type=int, default=None, help="stop after this many new blocks (for testing)")
+    args = ap.parse_args()
+    run(args.poll, args.max_blocks)

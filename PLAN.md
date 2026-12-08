@@ -1,0 +1,368 @@
+# BTC Lab — 7-day AI crash course
+
+Revised 8 December 2026. This is the original plan with changes from several rounds of review. The changes are listed at the end.
+
+**Goal** — Learn to train models and build agents through two public challenges.
+
+1. **Live Bitcoin fees.** Can our small neural network beat established estimators and frontier models on mainnet by recommending lower fees at equal or better estimated confirmation reliability?
+2. **Save the Sats.** Can our local Bitcoin agent preserve more sats than Claude, OpenAI models, simple strategies and humans during a simulated quantum migration?
+
+One project hosts two independent leaderboards. The live benchmark continues after launch. Week one delivers a working comparison, even if it is too early to declare a winner.
+
+**Time:** 3–4 hours/day, approximately 25 hours. This is tight; see the cut order under "Public showcase".
+**Hardware:** M2 Pro Mac, 16 GB RAM.
+**Public project:** Save the Sats.
+
+## 1. The game
+
+Q-Day arrives in 100 blocks. Every contestant starts with the same simulated wallet containing 100 UTXOs.
+
+They must decide:
+
+- Which UTXOs to migrate.
+- When to migrate.
+- How to batch transactions.
+- How much to pay in fees.
+- When to increase fees.
+
+Rules:
+
+- **Wallet:** 100 UTXOs with small, uneven values (roughly 5k–500k sats), so some are not worth migrating when fees are high. Each UTXO carries an exposure tag (key already public, or hashed and never spent) for later use.
+- **Deadline:** anything not confirmed by Q-Day is lost.
+- **Destination:** each migration output costs 43 vbytes, the size every current post-quantum output design shares.
+- **Settings, not constants:** the deadline (default 100 blocks) and an optional cost cap are parameters of the game.
+- **Scenarios:** windows of real history, chosen to include fee-spike periods. No synthetic demand is added.
+
+**Primary score:** bitcoin preserved after fees at Q-Day. The leaderboard shows it as sats lost, so small differences stay visible.
+**Secondary score:** position relative to two reference points, the "migrate immediately" baseline (0) and the hindsight-best oracle (100). A contestant that does worse than the baseline scores below zero.
+**Winner:** whoever preserves the most bitcoin across the unseen scenarios.
+
+## 2. Bitcoin simulator
+
+Replay real historical Bitcoin network activity. The design is committed only after Day 0 has checked which historical data can actually be obtained.
+
+**Day 0 decision:**
+
+| Data found on Day 0 | Simulator design |
+|---|---|
+| Blocks and mempool snapshots | Expected design: block-based confirmation; contestants see past blocks and mempool snapshots |
+| Blocks only | Fallback: block-based confirmation; contestants see past blocks only |
+| A ready-to-use archive of transaction arrival times | Stretch: full transaction-level replay with simulated mining, only if it still fits Day 2 |
+
+Full replay is the stretch option because it needs an archive that records when each transaction first appeared, and simulated mining is days of plumbing.
+
+**Decided on Day 0 (8 December 2026): the expected design.** Per-block fee figures and 1-minute mempool snapshots are both obtainable for the whole period. No public archive of transaction arrival times was found, so full replay is out for the PoC. Details are in "Day 0 results" below.
+
+The expected design:
+
+| Component | Source |
+|---|---|
+| Block arrival times | Historical blockchain |
+| Fee levels per block | Historical block data |
+| Mempool view shown to contestants | Historical mempool snapshots (pending transactions by fee level) |
+| Confirmation rule | A transaction confirms in block N if it was broadcast before N and its feerate is at or above that block's marginal feerate |
+| Quantum migration | Hypothetical transaction rules |
+| Q-Day | Fixed deadline of 100 blocks |
+
+**Marginal feerate of a block:** the 10th-percentile feerate of the transactions in that block, in sat/vB, never below the relay floor. Two exceptions, added on Day 0 after checking the rule against the data:
+
+- A block holding only the coinbase confirms nothing.
+- A block well short of full (under 3,900,000 weight units) takes its 10th percentile capped at 1 sat/vB.
+
+The first version read "if the block is not full, it is the minimum relay feerate". That priced empty blocks and blocks from pools with smaller templates at the floor in the middle of a fee spike, and the oracle picks exactly those blocks. The feerates are effective ones (a low-fee parent is rated with the child that pays for it), which is why the 10th percentile is safe from that distortion.
+
+- Each contestant gets a separate copy of the same scenario. Future blocks and future snapshots stay hidden.
+- Dates and block heights are stripped from what contestants see, so a model cannot recall what fees did in a famous week.
+- Train and test scenarios are split by time, with a gap between them.
+- A scenario is one JSON file, so the same rule runs in the browser for human play.
+
+**Approximations to disclose:**
+
+- Contestants are price-takers. Their transactions do not displace anyone else's, and mining is not simulated.
+- The feerate needed to enter a block is approximated by that block's 10th-percentile feerate.
+- History contains nobody else rushing to migrate, so the game understates a real Q-Day.
+
+## 3. What we build
+
+### Model A — Fee predictor
+
+A small neural network trained **from scratch** on historical Bitcoin data.
+
+- **What it predicts:** the lowest feerate, in sat/vB, that would confirm within the next k blocks under the simulator's rule. That is the minimum of the marginal feerates of blocks N+1 to N+k, predicted at the moment block N arrives.
+- **Horizons:** start with k = 1 (the next block). k = 6 and k = 24 are optional extra outputs.
+- **Preferred input:** historical mempool snapshots alongside recent blocks. Block-only features are the fallback. The inputs follow the Day 0 decision.
+- **Leakage rule:** every input must already exist at the moment the prediction is made, which is when block N arrives. A snapshot taken after that moment is not allowed, even if it predates the block being predicted.
+- **Baseline:** "the next value equals the last one", meaning the marginal feerate of block N is used as the prediction. It is hard to beat because fees are strongly autocorrelated.
+
+**Learn:** Weights, loss, gradient descent, neural networks and forecasting.
+
+### Live mainnet fee benchmark
+
+Start with the next block. Extend to 6 and 24 blocks later. Read public mainnet data without broadcasting transactions or requiring a local full node.
+
+- **Contestants.** Model A, last-block and recent-average baselines, mempool.space recommendations, Bitcoin Core estimates where accessible, Claude and an OpenAI model. Record exact versions, settings, units and each source’s intended horizon. Show recommendations with different or unspecified deadlines separately as references. Check the horizon Core actually returns.
+- **Before each outcome.** On observing block N, freeze the inputs available then. Give competing predictive models the same snapshot. Record external quotes as received. Save the tip, timestamps, model version, target and bid in sat/vB before the next block arrives. Mark late or missing entries. Never backfill predictions.
+- **After k blocks.** Automatically score each frozen bid against the minimum threshold from section 2 over those blocks. Show estimated on-time rate and mean quoted cost in sats for the same fixed transaction size, including bids that missed. Label this a proxy based on observed blocks. It cannot establish whether a particular transaction would have confirmed or what a user actually paid.
+- **Fair comparisons.** Compare each pair on the same blocks and horizon. Publish sample counts, missing forecasts and results across quiet and congested periods, classified from information available at prediction time. Keep historical training results separate.
+- **Winning.** Aim for lower average quoted cost with at least the competitor’s estimated on-time rate. Report trade-offs and uncertainty. Keep collecting if results are sparse or inconsistent. Tune on earlier data and test each new version on future blocks only.
+
+### Model B — Bitcoin migration LLM
+
+A small open-weight language model running locally, fine-tuned with LoRA. Start with a 0.5–1.5B model for fast experiments on the Mac.
+
+- **Training labels:** the hindsight-best action at each step, computed by the oracle.
+- **Training inputs:** past information only.
+- **Action format:** kept very simple, because a model this small will often produce invalid output before fine-tuning.
+- **Objective:** measure the fine-tuned model against the base model on the same scenarios and explain the result. Fine-tuning is allowed to fail; measuring the change is the lesson.
+- **Sanity check:** first overfit on a handful of examples, so an honest failure can be told apart from a bug.
+
+**Learn:** Transformers, tokenisation, model weights, training datasets, LoRA and evaluation.
+
+### Agent — Autonomous wallet manager
+
+An agent loop built from scratch with interchangeable language models.
+
+Tools:
+
+- Inspect the wallet.
+- Read recent blocks and the mempool snapshot.
+- Forecast fees using Model A.
+- Submit migration transactions.
+- Increase fees.
+- Wait and reassess.
+
+**Learn:** Tool calling, memory, planning, autonomous execution and agent evaluation.
+
+## 4. Schedule
+
+| Day | Topic | What gets built | Done when |
+|---|---|---|---|
+| 0 (prep) | None; plumbing | Data availability checked first; simulator design chosen from what exists; data pulled; game checked for score spread | The design is decided, data is on disk and the gap between strategies is large enough for a leaderboard |
+| 1 | Neural networks and training | Train Model A and start logging live bids | Compare against the last-value baseline and verify the first timestamped forecasts |
+| 2 | Historical replay and simulation | Simulator, the two baselines and the oracle | A full game runs and is scored |
+| 3 | Transformers and open weights | A small local LLM inspected and running; tokenisation explored | The model answers prompts on the Mac |
+| 4 | Agents | Agent loop with tools; Claude and the local LLM play | Both finish games with valid actions |
+| 5 | Fine-tuning | LoRA on the local LLM | Both models are measured on the same scenarios and the result is explained |
+| 6 | Evaluation | Score matured live bids and run agents on 20+ unseen migration scenarios with and without Model A | Two separate leaderboards with sample counts |
+| 7 | Visualisation and storytelling | Publish both boards, replay, human challenge, writeup and X post | Live scoring continues after launch |
+
+**Day 0 order:**
+
+1. Check which historical data exists and can be downloaded: blocks, mempool snapshots, transaction arrival times.
+2. Choose the simulator design from the table in section 2, and confirm the marginal-feerate definition against the data.
+3. Pull the data.
+4. Run the score-spread check on development scenarios. Keep final test windows untouched.
+5. Check live feeds, available estimator horizons and model access. Set up logging and automatic scoring for Day 1.
+
+**Who writes what:**
+
+- **You:** the training loop (Day 1), the agent loop (Day 4) and the LoRA training script (Day 5).
+- **AI:** the data pipeline, live benchmark plumbing, the simulator and the website.
+
+## 5. Migration contestants
+
+- Migrate immediately — the simple baseline. Agents can do worse than this.
+- Rule-based fee-aware strategy.
+- Hindsight-best oracle — the upper bound, not a real contestant.
+- Claude.
+- OpenAI model.
+- Astra, if distinct and available.
+- Original open-weight LLM.
+- Your fine-tuned LLM.
+- Human players.
+
+Compare performance with and without the fee predictor. Run LLM contestants at a fixed temperature.
+
+## 6. Public showcase
+
+A simple interactive website featuring:
+
+- Animated block and mempool replay.
+- Migration progress for each contestant.
+- Live mainnet fee leaderboard with timestamped predictions, estimated reliability and quoted costs.
+- Migration leaderboard ranked by sats preserved.
+- Human-playable challenge.
+- Shareable result cards.
+- Open-source code and learning notes.
+
+Use prerecorded migration runs for visitors. The live fee collector runs independently. If API costs limit participation, sample LLM forecasts on a predefined schedule and compare on matched blocks.
+
+**Cut order if time runs short:** share cards first, then the animated mempool, then Astra, then the with/without-predictor comparison for every contestant. Keep the human-playable challenge; it is the hook.
+
+## 7. Learning ground rules
+
+- Train a model on Day 1.
+- Understand concepts through small numerical examples.
+- Write the important code yourself.
+- Let AI handle repetitive plumbing.
+- Experiment, break things and explain the results.
+- Keep training and evaluation scenarios separate.
+- Prioritise understanding over production polish.
+
+## 8. Explicitly out of scope
+
+- Building a complete GPT from scratch.
+- Reinforcement learning.
+- Complex multi-agent systems.
+- Random quantum events.
+- Simulated rush demand.
+- Broadcasting real bitcoin transactions. The live benchmark is read-only.
+- Price prediction.
+- Additional public projects.
+
+## 9. X launch
+
+> I spent 7 days learning AI from scratch.
+>
+> I trained a neural network on Bitcoin blockchain data, fine-tuned an open-weight LLM and built an autonomous agent on my Mac.
+>
+> My fee predictor is competing against established estimators on live Bitcoin blocks. You can follow the results.
+>
+> Then I challenged my agent to save its bitcoin before Q-Day, replaying actual Bitcoin network history.
+>
+> Can you beat my AI?
+
+**Target:** One week, two trained models, one autonomous agent framework and one shareable Bitcoin experiment.
+
+The rule-based strategy with Model A may beat every LLM, and the fine-tuned model may not beat the base model. Both are honest results, so the launch post should not depend on the opposite.
+
+## 10. Open questions
+
+- Which Claude and OpenAI versions to use, and whether Astra is a separate contestant. No API key for either is set up on the Mac yet; they are needed by Day 4, and earlier if the language models join the live benchmark.
+- Where the live collector runs. It works on the Mac, but every hour the Mac sleeps is a gap in the record. A small always-on server is still to be chosen.
+- How often the language models bid in the live benchmark, and the on-time rate Model A's bid should aim for.
+- Whether one block ahead is the right first horizon for Model A. Fees now sit in two tiers, around 0.15 sat/vB and around 1–3 sat/vB, and switch between them in runs. See "Day 0 results".
+
+Answered on Day 0:
+
+- Which historical data is available: blocks and 1-minute mempool snapshots, no transaction arrival times.
+- Whether the game separates contestants: yes, in fee-spike periods by 2–7% of the wallet between the immediate baseline and the oracle.
+
+Settled on 8 December 2026:
+
+- The day order (simulator on Day 2, transformers on Day 3) is approved.
+- The 10th-percentile threshold is accepted as a simulation approximation.
+- Model A starts with a one-block horizon; 6 and 24 blocks are optional.
+- Full mining simulation stays a stretch goal.
+
+## 11. After the PoC
+
+Out of scope here. The survey of post-quantum proposals is in [reports/Bitcoin post quantum proposals survey.md](reports/Bitcoin%20post%20quantum%20proposals%20survey.md).
+
+## 12. Day 0 results
+
+Done on 8 December 2026. Commands are at the end of this section.
+
+### What data exists
+
+| Wanted | Found | Source |
+|---|---|---|
+| Fee levels per block | Yes, for any block | mempool.space API, 15 blocks per call |
+| Mempool snapshots | Yes, every minute since December 2016 | Jochen Hoenicke's mempool log |
+| Transaction arrival times | No usable archive | One four-day academic capture from 2021; other collections are shared on request only |
+
+So the simulator uses the expected design: block-based confirmation, with past blocks and mempool snapshots visible to contestants.
+
+### What is on disk
+
+| Table | Rows | Covers |
+|---|---|---|
+| `data/processed/blocks.parquet` | one per block | 2023, 2024 and June 2026 to now |
+| `data/processed/mempool_snapshots.parquet` | 1,328,392, one per minute | the same periods |
+
+Proposed use of the periods:
+
+| Period | Heights | Role |
+|---|---|---|
+| March–December 2023 | 778,693–823,757 | Development and training scenarios |
+| First two weeks of 2024 | 823,758–825,773 | Gap, unused |
+| Rest of 2024 | 825,774–877,335 | Test scenarios. Downloaded, not analysed. |
+| June 2026 to now | from 951,975 | Model A, which has to compete at today's fee levels |
+
+January and February 2023 are left out: most of those blocks only have whole-number fee figures, and the mempool was often empty.
+
+### Score spread
+
+1,793 games on the development period, one starting every 25 blocks, all with the same 100-UTXO wallet of 13.5 million sats.
+
+| Strategy | Median sats lost | Mean loss, share of wallet | Score (0 = immediate, 100 = oracle) |
+|---|---|---|---|
+| Oracle | 42,384 | 0.78% | 100 |
+| Rule-based | 82,008 | 1.76% | 63 |
+| Trickle (ten UTXOs every ten blocks) | 131,416 | 2.84% | 16 |
+| Migrate immediately | 157,923 | 2.49% | 0 |
+| Panic late (wait until five blocks remain) | 220,508 | 3.74% | −81 |
+| Overpay (three times the going rate) | 320,828 | 5.05% | −173 |
+
+The last three are deliberately naive, to stand in for agent mistakes.
+
+The gap between the immediate baseline and the oracle depends on the fee level before the game starts, taken as the median threshold of the previous 144 blocks:
+
+| Fee level before the game | Games | Median gap in sats | Share of wallet |
+|---|---|---|---|
+| Under 10 sat/vB | 701 | 45,878 | 0.34% |
+| 10–30 | 595 | 99,815 | 0.74% |
+| 30–100 | 353 | 304,477 | 2.25% |
+| 100 and over | 144 | 968,519 | 7.17% |
+
+**Verdict: the game separates contestants.** Calm periods still put tens of thousands of sats between strategies; spikes put hundreds of thousands to millions. The rule-based strategy reaches 63, which leaves room above it for an agent.
+
+Consequences for the plan:
+
+- **Scenarios come from 2023–2024.** Today's fees are too low to separate anyone.
+- **Pick scenarios by the fee level before the game**, which uses no hindsight and can be applied to the test period without looking at outcomes. For example, most games from levels above 30 sat/vB, and a few calm ones for contrast.
+- **The secondary score needs a floor when displayed.** Never migrating scores about −12,000.
+- **Each scenario needs the 144 blocks before it**, or a contestant at block 0 cannot tell whether fees are high.
+
+### What Day 0 changed
+
+- **The marginal feerate rule** (section 2). The first version priced three kinds of block at the floor by mistake: empty blocks, full blocks from pools with smaller templates, and not-full blocks from miners that refuse fees under 1 sat/vB. On the development period that handed the oracle a falsely cheap block in 26% of games and understated its loss by 38%.
+- **Whole-number fee data.** mempool.space answers from several backends, and some return fee figures rounded down to whole sat/vB. The fetcher asks again and keeps the fractional answer; blocks where none could be had are marked.
+- **Fees today sit below 1 sat/vB.** Nodes relay down to 0.1 sat/vB since mid-2025. Recent blocks fall into two tiers, a threshold near 0.15 or one of 1–3 sat/vB, in runs of several blocks.
+- **Thresholds jump from block to block**: a typical 10%, and 1.8 times in the worst tenth of cases. A block found quickly digs deeper into the mempool; one found after a long wait is dearer. "Same as the last block" still beat rolling averages as a baseline on the 2023 data.
+
+### Live benchmark
+
+`live/collector.py` watches for each new block, freezes a mempool snapshot and the outside quotes, writes every contestant's bid with its own timestamp, and scores bids once enough later blocks exist. Contestants logging now:
+
+| Contestant | Horizon | Note |
+|---|---|---|
+| Last-block baseline | 1 block | |
+| Average of last 6 blocks | 1 block | |
+| mempool.space `fastestFee` | 1 block | from `/api/v1/fees/precise` |
+| mempool.space `fastestFee`, whole numbers | 1 block | the older endpoint; floor of 1 sat/vB |
+| mempool.space `halfHourFee`, `hourFee` | 3 and 6 blocks | references |
+| Bitcoin Core target 2 and target 6 | 2 and 6 blocks | references, via Blockstream's Esplora. Core has no 1-block estimate. |
+
+Model A joins on Day 1. Claude and the OpenAI model join once keys exist.
+
+### Commands
+
+```
+uv run pytest                                   # 20 tests: threshold, block statistics, simulator, scorer
+uv run python -m data.build_tables              # rebuild both Parquet tables from the raw pulls
+uv run python -m game.spread_check --start 778693 --end 823757 --out game/results/spread_check_dev.csv
+uv run python -m live.collector                 # run the live benchmark; leave it running
+uv run python -m live.report                    # current standings
+```
+
+## Changes from the original plan
+
+- **Day 0 outcome.** The marginal feerate rule was corrected for empty blocks, pools with smaller templates and miners that refuse sub-1 sat/vB fees. Scenarios carry 144 blocks of history. See section 12.
+- **Two challenges.** Live mainnet fee estimation is a primary goal alongside historical migration. Each has its own leaderboard.
+
+- **Day 0 added:** a data availability check, the simulator design decision, the data pull and the score-spread check, in that order, before the seven days start.
+- **Day order:** the simulator moved from Day 3 to Day 2, and transformers from Day 2 to Day 3, because Days 4–6 depend on the simulator.
+- **Simulator:** the design is chosen on Day 0 from the data that exists. The expected design decides confirmation by a block-based rule in place of simulated mining, and still shows contestants real mempool snapshots. Full transaction-level replay is a stretch option.
+- **Marginal feerate:** defined as the 10th-percentile feerate of a block, or the minimum relay feerate when the block is not full.
+- **Wallet:** small, uneven UTXO values with exposure tags, so that which UTXOs to migrate is a real choice.
+- **Scoring:** bitcoin preserved stays the primary score, shown as sats lost. A secondary score places each contestant relative to the baseline and the oracle, and can go below zero.
+- **Immediate migration:** called a baseline, not a lower bound, because agents can do worse.
+- **Game settings:** deadline and cost cap are parameters.
+- **Destination output:** fixed at 43 vbytes, from the proposals survey.
+- **Model A:** its target is defined as the lowest feerate that confirms within the next k blocks, and it must be compared against the last-value baseline. Mempool snapshots stay the preferred input.
+- **Model B:** labels come from the oracle (imitation, not reinforcement learning). It starts with a 0.5–1.5B model, and the objective is to measure and explain the change, not to win.
+- **Evaluation:** 20+ test scenarios, split from training by time, with dates hidden from contestants.
+- **Showcase:** a cut order was added.
+
+Considered and dropped: a synthetic ramp of rush demand near Q-Day, removed to keep the replay purely historical.
