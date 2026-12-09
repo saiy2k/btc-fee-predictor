@@ -40,10 +40,14 @@ def main() -> None:
     args = ap.parse_args()
 
     rows = duckdb.sql(
-        f"select height, {args.rule} from '{BLOCKS}' where height between {args.start} and {args.end} order by height"
+        f"select height, {args.rule}, fee_precision = 'int' and tx_count > 1 from '{BLOCKS}' "
+        f"where height between {args.start} and {args.end} order by height"
     ).fetchall()
     heights = [r[0] for r in rows]
     thr = [r[1] for r in rows]
+    # Blocks that only have Bitcoin Core's whole-number figures: their threshold
+    # reads too low, so no game may see one, in its history or in play.
+    unknown = [r[2] for r in rows]
     assert heights == list(range(heights[0], heights[0] + len(heights))), "blocks are not contiguous"
 
     wallet = make_wallet(args.wallet_seed)
@@ -53,7 +57,11 @@ def main() -> None:
 
     names = list(ALL)
     results = []
+    skipped = 0
     for s in range(HISTORY, len(thr) - DEADLINE, args.stride):
+        if any(unknown[s - HISTORY:s + DEADLINE + 1]):
+            skipped += 1
+            continue
         history, game_blocks = thr[s - HISTORY:s], thr[s:s + DEADLINE + 1]
         best, _, best_rate = oracle_preserved(game_blocks, wallet, DEADLINE)
         row = {"start_height": heights[s], "level": st.median(history), "start": game_blocks[0],
@@ -65,7 +73,8 @@ def main() -> None:
             assert row[name] <= best, f"{name} beat the oracle at {heights[s]}"
         results.append(row)
     n = len(results)
-    print(f"{n} games played, stride {args.stride}; no strategy beat the oracle, no invalid actions\n")
+    print(f"{n} games played, stride {args.stride}; no strategy beat the oracle, no invalid actions")
+    print(f"{skipped} games skipped because they touch one of {sum(unknown)} blocks with whole-number figures only\n")
 
     def table(sel: list[dict], title: str) -> None:
         print(f"{title}  ({len(sel)} games)")

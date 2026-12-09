@@ -231,7 +231,7 @@ The rule-based strategy with Model A may beat every LLM, and the fine-tuned mode
 - Which Claude and OpenAI versions to use, and whether Astra is a separate contestant. No API key for either is set up on the Mac yet; they are needed by Day 4, and earlier if the language models join the live benchmark.
 - Where the live collector runs. It works on the Mac, but every hour the Mac sleeps is a gap in the record. A small always-on server is still to be chosen.
 - How often the language models bid in the live benchmark, and the on-time rate Model A's bid should aim for.
-- Whether one block ahead is the right first horizon for Model A. Fees now sit in two tiers, around 0.15 sat/vB and around 1–3 sat/vB, and switch between them in runs. See "Day 0 results".
+- Whether one block ahead is the right first horizon for Model A. Since June 2026 nearly half the blocks (46%) have a threshold of 1 sat/vB or more and the rest sit well under it, and the next block lands on the same side as the last one only 72% of the time. See "Day 0 results".
 
 Answered on Day 0:
 
@@ -267,8 +267,25 @@ So the simulator uses the expected design: block-based confirmation, with past b
 
 | Table | Rows | Covers |
 |---|---|---|
-| `data/processed/blocks.parquet` | one per block | 2023, 2024 and June 2026 to now |
+| `data/processed/blocks.parquet` | 134,780, one per block | 2023, 2024 and June 2026 to now, with no missing heights |
 | `data/processed/mempool_snapshots.parquet` | 1,328,392, one per minute | the same periods |
+
+Some blocks only came with Bitcoin Core's whole-number fee figures, which are a different measure and read lower (see "What Day 0 changed"). `data/repair_blocks.py` recomputes such a block's figures from its transaction list, one call per block. It was run on 8–9 December 2026 on the three periods in use. Empty blocks have no fee figures and are not counted.
+
+| Period | Blocks | Whole-number before repair | Left after |
+|---|---|---|---|
+| January–February 2023, unused | 8,837 | 5,473 | 5,473, not repaired |
+| Development, March–December 2023 | 45,065 | 1,801 | 10 |
+| Gap, first two weeks of 2024, unused | 2,016 | 11 | 11, not repaired |
+| Test, rest of 2024 | 51,562 | 1,088 | 0 |
+| June 2026 to 8 December 2026 | 27,300 | 8,766 | 140 |
+
+What is left:
+
+- **Ten development blocks.** mempool.space has no effective feerates for them: its transaction list and its block endpoint were each asked six times. They stay marked `fee_precision = 'int'`, and no game may touch them.
+- **140 recent blocks**, all from the last two and a half days before the pull (heights 978,915–979,239). mempool.space only had raw feerates for them. Running the repair command again a few days later should pick them up.
+
+The test period was repaired without looking at its fee levels or outcomes.
 
 Proposed use of the periods:
 
@@ -283,16 +300,16 @@ January and February 2023 are left out: most of those blocks only have whole-num
 
 ### Score spread
 
-1,793 games on the development period, one starting every 25 blocks, all with the same 100-UTXO wallet of 13.5 million sats.
+1,709 games on the development period, one starting every 25 blocks, all with the same 100-UTXO wallet of 13.5 million sats. Run on 9 December 2026, after the repair. A further 84 games were skipped because their history or play touches one of the ten blocks that still have whole-number figures.
 
 | Strategy | Median sats lost | Mean loss, share of wallet | Score (0 = immediate, 100 = oracle) |
 |---|---|---|---|
-| Oracle | 42,384 | 0.78% | 100 |
-| Rule-based | 82,008 | 1.76% | 63 |
-| Trickle (ten UTXOs every ten blocks) | 131,416 | 2.84% | 16 |
-| Migrate immediately | 157,923 | 2.49% | 0 |
-| Panic late (wait until five blocks remain) | 220,508 | 3.74% | −81 |
-| Overpay (three times the going rate) | 320,828 | 5.05% | −173 |
+| Oracle | 43,812 | 0.80% | 100 |
+| Rule-based | 79,588 | 1.74% | 65 |
+| Trickle (ten UTXOs every ten blocks) | 125,725 | 2.76% | 18 |
+| Migrate immediately | 156,937 | 2.46% | 0 |
+| Panic late (wait until five blocks remain) | 218,542 | 3.70% | −83 |
+| Overpay (three times the going rate) | 310,462 | 4.92% | −177 |
 
 The last three are deliberately naive, to stand in for agent mistakes.
 
@@ -300,26 +317,42 @@ The gap between the immediate baseline and the oracle depends on the fee level b
 
 | Fee level before the game | Games | Median gap in sats | Share of wallet |
 |---|---|---|---|
-| Under 10 sat/vB | 701 | 45,878 | 0.34% |
-| 10–30 | 595 | 99,815 | 0.74% |
-| 30–100 | 353 | 304,477 | 2.25% |
-| 100 and over | 144 | 968,519 | 7.17% |
+| Under 10 sat/vB | 680 | 47,469 | 0.35% |
+| 10–30 | 562 | 94,326 | 0.70% |
+| 30–100 | 337 | 291,350 | 2.16% |
+| 100 and over | 130 | 962,521 | 7.12% |
 
-**Verdict: the game separates contestants.** Calm periods still put tens of thousands of sats between strategies; spikes put hundreds of thousands to millions. The rule-based strategy reaches 63, which leaves room above it for an agent.
+**Verdict: the game separates contestants.** Calm periods still put tens of thousands of sats between strategies; spikes put hundreds of thousands to millions. The rule-based strategy reaches 65, which leaves room above it for an agent.
+
+**What the repair changed.** The first run, on 8 December, still used whole-number figures for 1,801 blocks. On the 1,709 games common to both runs, the oracle's loss rose in 316 (18%) and fell in none. Where it changed, it rose by a median 6%, and four-fold or more in the worst tenth. Its mean loss rose 4%. The other strategies moved by 0.2% or less, except trickle at −2%. The verdict is unchanged, but the oracle had been handed falsely cheap blocks in nearly a fifth of games.
 
 Consequences for the plan:
 
-- **Scenarios come from 2023–2024.** Today's fees are too low to separate anyone.
+- **Scenarios come from 2023–2024.** At today's fees of 3 sat/vB or less, the whole wallet moves for about 20,000 sats, 0.15% of its value, so strategies can barely differ.
 - **Pick scenarios by the fee level before the game**, which uses no hindsight and can be applied to the test period without looking at outcomes. For example, most games from levels above 30 sat/vB, and a few calm ones for contrast.
-- **The secondary score needs a floor when displayed.** Never migrating scores about −12,000.
+- **The secondary score needs a floor when displayed.** Never migrating scores about −12,500.
 - **Each scenario needs the 144 blocks before it**, or a contestant at block 0 cannot tell whether fees are high.
+- **No scenario may touch a block with whole-number figures**, in its 144-block history or its 100 game blocks. `game/spread_check.py` already skips such games; the scenario builder on Day 2 must do the same.
 
 ### What Day 0 changed
 
 - **The marginal feerate rule** (section 2). The first version priced three kinds of block at the floor by mistake: empty blocks, full blocks from pools with smaller templates, and not-full blocks from miners that refuse fees under 1 sat/vB. On the development period that handed the oracle a falsely cheap block in 26% of games and understated its loss by 38%.
-- **Whole-number fee data.** mempool.space answers from several backends, and some return fee figures rounded down to whole sat/vB. The fetcher asks again and keeps the fractional answer; blocks where none could be had are marked.
-- **Fees today sit below 1 sat/vB.** Nodes relay down to 0.1 sat/vB since mid-2025. Recent blocks fall into two tiers, a threshold near 0.15 or one of 1–3 sat/vB, in runs of several blocks.
-- **Thresholds jump from block to block**: a typical 10%, and 1.8 times in the worst tenth of cases. A block found quickly digs deeper into the mempool; one found after a long wait is dearer. "Same as the last block" still beat rolling averages as a baseline on the 2023 data.
+- **Whole-number fee data is a different measure, not a rounded one.** mempool.space answers from several backends. Some return its own figures: percentiles of effective feerates, counted by transaction. Others return Bitcoin Core's block statistics: percentiles of each transaction's own feerate, counted by block weight, in whole sat/vB. The second reads lower, and by more than rounding:
+  - Of the 8,620 recent blocks repaired in the main pass, 22% were low by a whole sat/vB or more. Half the blocks whose true 10th percentile was between 1 and 2 had read 0.
+  - Of 30 sampled blocks from the 2023 development period, 12 were low by more than rounding, two of them by a factor of 4 to 5 (20 against 101, and 5 against 18).
+
+  The fetcher asks again and keeps the fractional answer; blocks where none could be had are marked, and `data/repair_blocks.py` recomputes them. The three periods in use are now repaired, apart from the 150 blocks listed under "What is on disk".
+- **Raw feerates cannot stand in for effective ones.** A block's transaction list sometimes arrives with each transaction's own feerate instead of the effective one, mostly in the first hours after the block. In a sample of recent blocks, the 10th percentile of raw feerates was a median 0.43 times the effective figure. The live collector marks such a block, scores nothing against it, and asks again with each new block until the effective figures arrive.
+- **Fees today sit mostly below 1 sat/vB.** Nodes relay down to 0.1 sat/vB since mid-2025. Since June 2026, 46% of blocks have a threshold of 1 sat/vB or more (median 1.2, and 3.1 at the 90th percentile) and 54% sit under 1. The lower group has drifted down month by month:
+
+  | Month of 2026 | Jun | Jul | Aug | Sep | Oct | Nov | Dec |
+  |---|---|---|---|---|---|---|---|
+  | Median threshold of blocks under 1 sat/vB | 0.68 | 0.50 | 0.51 | 0.37 | 0.28 | 0.12 | 0.13 |
+  | Share of blocks at 1 sat/vB or more | 61% | 47% | 47% | 42% | 35% | 41% | 62% |
+
+  The next block lands on the same side of 1 sat/vB as the last one 72% of the time: 70% after a block at 1 or more, 75% after a block under 1. These figures are from the repaired table.
+- **Thresholds jump from block to block.** In 2023 the typical move was 10%, and 1.8 times in the worst tenth of cases. Since June 2026 it is 1.30 times typically and 3.8 times in the worst tenth, because blocks hop between the two groups. A block found quickly digs deeper into the mempool; one found after a long wait is dearer.
+- **The last-block baseline is weaker today.** "Same as the last block" beat rolling averages on the 2023 data. On blocks since June 2026 its bid would have been on time 62% of the time. That is the number Model A has to beat.
 
 ### Live benchmark
 
@@ -339,8 +372,9 @@ Model A joins on Day 1. Claude and the OpenAI model join once keys exist.
 ### Commands
 
 ```
-uv run pytest                                   # 20 tests: threshold, block statistics, simulator, scorer
+uv run pytest                                   # 21 tests: threshold, block statistics, simulator, scorer
 uv run python -m data.build_tables              # rebuild both Parquet tables from the raw pulls
+uv run python -m data.repair_blocks --start 951974 --end 979273   # recompute whole-number blocks; can be stopped and restarted
 uv run python -m game.spread_check --start 778693 --end 823757 --out game/results/spread_check_dev.csv
 uv run python -m live.collector                 # run the live benchmark; leave it running
 uv run python -m live.report                    # current standings

@@ -46,12 +46,15 @@ class Sources:
         1. `feeRange` on the block endpoint, when it is the fractional,
            effective-feerate version. Some backends return Bitcoin Core's
            whole numbers instead, so it is asked a few times.
-        2. Otherwise our own figures from the per-transaction summary. On a
-           fresh block the summary often carries raw feerates only, which
-           read a little low when transactions are chained.
+        2. Otherwise our own figures from the per-transaction summary. With
+           effective rates these match the API's to within 1%. On a fresh
+           block the summary sometimes carries raw feerates only, and those
+           are not usable: with today's chained transactions the raw 10th
+           percentile was a median 0.43 times the effective one (Day 0 sample).
 
         `fee_source` records which one was used: api, summary-effective or
-        summary-raw. A block not yet on `api` is asked again later.
+        summary-raw. A summary-raw block is asked again on later blocks and
+        no bid is scored against it until it improves.
         """
         for i in range(tries):
             fr = (block if i == 0 else self.block(block["id"]))["extras"]["feeRange"]

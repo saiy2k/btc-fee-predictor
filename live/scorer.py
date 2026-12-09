@@ -3,6 +3,8 @@
 A bid made at block N for horizon k is on time if it is at or above the lowest
 threshold of blocks N+1 .. N+k. This is a proxy built from observed blocks: it
 cannot show whether a particular transaction would have confirmed.
+
+A bid waits unscored while any block in its window only has raw feerates.
 """
 
 from __future__ import annotations
@@ -24,7 +26,8 @@ def score_matured(con: sqlite3.Connection) -> int:
     done = 0
     for bid in pending:
         rows = con.execute(
-            "select threshold from blocks where height > ? and height <= ? and threshold is not null",
+            "select threshold from blocks where height > ? and height <= ? and threshold is not null"
+            " and (fee_source is null or fee_source != 'summary-raw')",   # raw feerates understate the threshold
             (bid["tip_height"], bid["tip_height"] + bid["horizon_k"]),
         ).fetchall()
         if len(rows) < bid["horizon_k"]:

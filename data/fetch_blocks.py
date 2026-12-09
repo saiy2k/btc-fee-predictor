@@ -11,9 +11,11 @@ Two things found on Day 0 shape this script:
   it), with percentiles taken by transaction count.
 * mempool.space answers from several backends. Some have these effective
   statistics for a block; others fall back to Bitcoin Core's getblockstats,
-  which rounds down to whole sat/vB. With fees under 1 sat/vB that rounding
-  destroys the signal, so a page containing an all-integer block is fetched
-  again (up to --max-fetch times) and the fractional version is kept.
+  which gives percentiles of raw feerates by block weight, in whole sat/vB.
+  That is a different and lower measure, not just a rounded one, so a page
+  containing an all-integer block is fetched again (up to --max-fetch times)
+  and the fractional version is kept. Blocks still whole-number after that
+  are marked `fee_precision = 'int'`; data/repair_blocks.py recomputes them.
 
 Output is one JSON line per page in data/raw/blocks/, appended as pages
 finish, so the script can be stopped and restarted.

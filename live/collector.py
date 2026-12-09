@@ -43,19 +43,16 @@ def store_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen: 
     con.commit()
 
 
-def refresh_recent(con: sqlite3.Connection, src: Sources, tip: int, lookback: int = 12) -> None:
-    """Ask again for blocks whose figures came from the fallback source.
+def refresh_recent(con: sqlite3.Connection, src: Sources, tip: int, lookback: int = 144) -> None:
+    """Ask again for blocks that only had raw feerates when first stored.
 
-    The better figures often appear minutes after a block is mined. Scores
-    that used the old threshold are dropped and recomputed; bids are untouched.
+    Effective figures usually appear within minutes of a block being mined.
+    Bids are untouched; scores waiting on the block are computed once it improves.
     """
-    stale = con.execute("select height, hash, first_seen from blocks where height > ? and height < ? and fee_source != 'api'",
+    stale = con.execute("select height, hash, first_seen from blocks where height > ? and height <= ? and fee_source = 'summary-raw'",
                         (tip - lookback, tip)).fetchall()
     for r in stale:
-        block = src.block(r["hash"])
-        if any(not float(x).is_integer() for x in block["extras"]["feeRange"]):
-            store_block(con, src, block, r["first_seen"])
-            unscore_from(con, r["height"] + 1, MAX_HORIZON)
+        store_block(con, src, src.block(r["hash"]), r["first_seen"])
 
 
 def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
@@ -126,9 +123,24 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
         f"{len(ADAPTERS)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")
 
 
+def record_interrupted(con: sqlite3.Connection) -> None:
+    """A block seen live but left without bids means the collector stopped mid-block. Record it as a gap."""
+    rows = con.execute("""
+        select b.height from blocks b
+        where b.first_seen is not null
+          and not exists (select 1 from bids where tip_hash = b.hash)
+          and not exists (select 1 from gaps g where g.last_height < b.height and g.new_height >= b.height)
+    """).fetchall()
+    for r in rows:
+        con.execute("insert into gaps values (?,?,?)", (time.time(), r["height"] - 1, r["height"]))
+        log(f"block {r['height']} was seen but the collector stopped before bidding; recorded as a gap")
+    con.commit()
+
+
 def run(poll: float, max_blocks: int | None) -> None:
     con, src = connect(), Sources()
     rebuild(con)   # thresholds and scores always follow the current rule
+    record_interrupted(con)
     last = con.execute("select height, hash from blocks order by height desc limit 1").fetchone()
     tip = src.block(src.tip_hash())
 

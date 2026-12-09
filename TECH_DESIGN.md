@@ -55,7 +55,8 @@ The chain tip at each snapshot is not stored; it comes from joining on time.
 **Sources, checked on Day 0.**
 
 - **Blocks:** mempool.space `/api/v1/blocks/<height>`, 15 blocks per call. `extras.feeRange` is [min, p10, p25, p50, p75, p90, max] of effective feerates. Some of its backends return Bitcoin Core's whole-number figures for a block; `data/fetch_blocks.py` fetches such pages again and keeps the fractional version.
-- **Live blocks:** the collector computes the same figures itself from `/api/v1/block/<hash>/summary` in `core/blockstats.py`. The formula was matched to the API's exactly, so history and live blocks share one definition.
+- **Whole-number blocks:** the whole-number figures are Bitcoin Core's block statistics, which are percentiles of each transaction's own feerate counted by block weight. They are a different measure from the effective, by-count figures above and read lower by more than rounding: by a whole sat/vB or more in 22% of the 8,620 recent blocks repaired, and in 12 of 30 sampled blocks from 2023. A block with `fee_precision = 'int'` therefore has an unreliable threshold at any fee level. Where every fetch of a block returned whole numbers, `data/repair_blocks.py` recomputes the figures from `/api/v1/block/<hash>/summary` with `core/blockstats.py`, one call per block. The formula was matched to the API's exactly: on the blocks sampled on Day 0 the recomputed 10th percentile was between 0.994 and 1.000 times the API's.
+- **Live blocks:** the collector takes the fractional `feeRange` from the block endpoint when it has one (`fee_source = 'api'`). Otherwise it computes the figures from the summary (`'summary-effective'`). A fresh block's summary sometimes carries raw feerates only (`'summary-raw'`), whose 10th percentile was a median 0.43 times the effective one in the Day 0 sample. Such a block is stored but never scored against, and it is fetched again with each new block for the next 144 blocks.
 - **Mempool:** Jochen Hoenicke's log at `johoe.jochen-hoenicke.de/queue/2/mempool.log`, one line per minute since December 2016. It accepts byte-range requests, so `data/fetch_mempool_log.py` downloads only the wanted period. The same site serves the last two hours live, which keeps training and live features on one source.
 - **Arrival times:** no public archive of when each transaction first appeared was found. Historical blocks carry no `first_seen` either, so history is aligned on header timestamps, which can be off by minutes.
 
@@ -201,7 +202,7 @@ The board is only credible if bids provably precede outcomes. The bid log is exp
 
 Dates, heights and hashes are removed. Block index 0 is the start of the game.
 
-Two additions from Day 0. The file also carries a `history` list, the 144 blocks before block 0 in the same shape, because a contestant at block 0 otherwise has no idea whether fees are high or low. And an empty block has `"threshold": null`: nothing confirms in it.
+Two additions from Day 0. The file also carries a `history` list, the 144 blocks before block 0 in the same shape, because a contestant at block 0 otherwise has no idea whether fees are high or low. And an empty block has `"threshold": null`: nothing confirms in it. A scenario may not contain a non-empty block with `fee_precision = 'int'`, in its history or its game blocks, because that block's threshold reads too low and the oracle would pick it.
 
 ### 5.2 Game rules
 
@@ -315,7 +316,8 @@ tests/       threshold, leakage, simulator, scorer, parity
 
 ## 10. Risks and open decisions
 
-- **Data availability:** settled on Day 0. Blocks and 1-minute mempool snapshots are both on disk. What remains is quality: some recent blocks only have whole-number fee figures (`fee_precision = 'int'`), which is too coarse now that fees sit below 1 sat/vB. Model A should train on `float` blocks, or the gaps can be recomputed from the per-transaction summary endpoint at one call per block.
+- **Data availability:** settled on Day 0. Blocks and 1-minute mempool snapshots are both on disk. What remains is quality: blocks with whole-number fee figures (`fee_precision = 'int'`), whose thresholds read too low. The three periods in use were repaired on 8–9 December 2026. Left over: 140 recent blocks from the last two and a half days before the pull, which need a second run of `data/repair_blocks.py` once mempool.space has effective feerates for them, and 10 development blocks for which it has none. The test period has none left. Before the repair the oracle landed on a whole-number block in a fifth of development games, and its mean loss was 4% too low. Model A's training set and the scenario builder must both skip blocks with `fee_precision = 'int'`.
+- **Fee regime drift:** the lower group of thresholds fell from a median of 0.68 sat/vB in June 2026 to 0.13 in December. A model trained on the whole period should be validated on the most recent weeks, and its features should be relative to recent blocks, not absolute levels.
 - **History and live are aligned differently.** Live blocks have an exact `first_seen`; history only has header timestamps. Features that depend on the minute a block arrived (mempool depth, time since the last block) are noisier in training than live.
 - **Bid headroom:** the target on-time rate for Model A's margin is not chosen yet.
 - **Score spread in the game:** measured on Day 0, see PLAN.md. It is large in fee-spike periods and negligible at today's fee levels, so scenarios must come from 2023–2024.

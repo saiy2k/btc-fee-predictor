@@ -37,3 +37,13 @@ def test_known_sequence():
     assert result(con, "patient")["on_time"] == 1 and result(con, "patient")["min_threshold"] == 1.5
     assert result(con, "long") is None and result(con, "tardy") is None
     assert score_matured(con) == 0    # scoring twice changes nothing
+
+
+def test_bid_waits_while_a_block_only_has_raw_feerates():
+    con = setup([2.0, 5.0])
+    con.execute("update blocks set fee_source = 'summary-raw' where height = 101")
+    bid(con, "waiting", 1, 6.0)
+    assert score_matured(con) == 0
+    con.execute("update blocks set fee_source = 'api', threshold = 7.0 where height = 101")
+    assert score_matured(con) == 1
+    assert result(con, "waiting")["on_time"] == 0      # scored against the corrected figure
