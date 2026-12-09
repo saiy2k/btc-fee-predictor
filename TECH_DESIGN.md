@@ -320,7 +320,7 @@ tests/       threshold, leakage, simulator, scorer, parity
 - **Fee regime drift:** the lower group of thresholds fell from a median of 0.68 sat/vB in June 2026 to 0.13 in December. A model trained on the whole period should be validated on the most recent weeks, and its features should be relative to recent blocks, not absolute levels.
 - **History and live are aligned differently.** Live blocks have an exact `first_seen`; history only has header timestamps. Features that depend on the minute a block arrived (mempool depth, time since the last block) are noisier in training than live.
 - **Bid headroom:** the target on-time rate for Model A's margin is not chosen yet.
-- **Score spread in the game:** measured on Day 0, see PLAN.md. It is large in fee-spike periods and negligible at today's fee levels, so scenarios must come from 2023–2024.
+- **Score spread in the game:** measured on Day 0, see PLAN.md. It is large in fee-spike periods and negligible at today's fee levels, so scenarios must come from 2023–2024, plus the two other-era test windows (December 2017–January 2018 and April–May 2021), which are used for testing only.
 - **Server:** not chosen yet. The collector runs on the Mac for now, and every hour the Mac sleeps is a recorded gap.
 - **LLM bidding schedule and cost:** must be fixed before the collector starts.
 - **Model versions:** which Claude and OpenAI versions to use, and whether Astra is a separate contestant.

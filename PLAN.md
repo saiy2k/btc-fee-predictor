@@ -267,13 +267,15 @@ So the simulator uses the expected design: block-based confirmation, with past b
 
 | Table | Rows | Covers |
 |---|---|---|
-| `data/processed/blocks.parquet` | 134,780, one per block | 2023, 2024 and June 2026 to now, with no missing heights |
-| `data/processed/mempool_snapshots.parquet` | 1,328,392, one per minute | the same periods |
+| `data/processed/blocks.parquet` | 153,380, one per block | December 2017–January 2018, April–May 2021, 2023, 2024 and June 2026 to now, with no missing heights in any of them |
+| `data/processed/mempool_snapshots.parquet` | 1,505,484, one per minute | the same periods |
 
-Some blocks only came with Bitcoin Core's whole-number fee figures, which are a different measure and read lower (see "What Day 0 changed"). `data/repair_blocks.py` recomputes such a block's figures from its transaction list, one call per block. It was run on 8–9 December 2026 on the three periods in use. Empty blocks have no fee figures and are not counted.
+Some blocks only came with Bitcoin Core's whole-number fee figures, which are a different measure and read lower (see "What Day 0 changed"). `data/repair_blocks.py` recomputes such a block's figures from its transaction list, one call per block. It was run on 8–9 December 2026 on every period in use. Empty blocks have no fee figures and are not counted.
 
 | Period | Blocks | Whole-number before repair | Left after |
 |---|---|---|---|
+| Other-era test, December 2017–January 2018 | 10,084 | 3,697 | 1 |
+| Other-era test, April–May 2021 | 8,496 | 3,159 | 14 |
 | January–February 2023, unused | 8,837 | 5,473 | 5,473, not repaired |
 | Development, March–December 2023 | 45,065 | 1,801 | 10 |
 | Gap, first two weeks of 2024, unused | 2,016 | 11 | 11, not repaired |
@@ -284,19 +286,26 @@ What is left:
 
 - **Ten development blocks.** mempool.space has no effective feerates for them: its transaction list and its block endpoint were each asked six times. They stay marked `fee_precision = 'int'`, and no game may touch them.
 - **140 recent blocks**, all from the last two and a half days before the pull (heights 978,915–979,239). mempool.space only had raw feerates for them. Running the repair command again a few days later should pick them up.
+- **Fifteen other-era blocks**: 502,888, and 677,916, 678,842, 678,907, 679,321, 679,879, 679,949, 680,761, 681,366, 682,105, 682,538, 683,496, 684,257, 684,511 and 685,024. Each was asked for six times and only ever came back with raw feerates. Unlike the recent ones they are unlikely to improve with time. They stay marked `fee_precision = 'int'`, and no game may touch them.
 
-The test period was repaired without looking at its fee levels or outcomes.
+The test periods were repaired without looking at their fee levels or outcomes.
 
 Proposed use of the periods:
 
 | Period | Heights | Role |
 |---|---|---|
+| December 2017–January 2018 | 496,932–507,015 | Other-era test scenarios. Downloaded, not analysed. |
+| April–May 2021 | 677,223–685,718 | Other-era test scenarios. Downloaded, not analysed. |
 | March–December 2023 | 778,693–823,757 | Development and training scenarios |
 | First two weeks of 2024 | 823,758–825,773 | Gap, unused |
 | Rest of 2024 | 825,774–877,335 | Test scenarios. Downloaded, not analysed. |
 | June 2026 to now | from 951,975 | Model A, which has to compete at today's fee levels |
 
 January and February 2023 are left out: most of those blocks only have whole-number fee figures, and the mempool was often empty.
+
+**Why two other-era windows, added on 9 December 2026.** Every development and test scenario would otherwise come from the 2023–24 inscription era, whose spikes came from a small group minting in bursts. A migration rush would look more like many ordinary holders moving coins at once, closer to the retail rush of December 2017 and the bull market of spring 2021. The two windows are a test set only: never trained or tuned on, and kept separate on the leaderboard, so it can show whether a strategy still holds up outside the era it was built in. The first 144 blocks of each window serve only as history for the first game.
+
+**Why not the whole chain.** Mempool snapshots start in December 2016, so earlier blocks could only support the blocks-only fallback design. Before about 2015, blocks were rarely full, so fees stayed near the minimum and strategies could not differ. The rest of 2017–2022 would mean around 300,000 more blocks, about a third of them needing a repair call each, for little gain in a seven-day PoC. Old fee patterns would also mislead Model A, which has to bid at today's fee levels. The full range may be worth pulling for the product's simulator.
 
 ### Score spread
 
@@ -328,7 +337,7 @@ The gap between the immediate baseline and the oracle depends on the fee level b
 
 Consequences for the plan:
 
-- **Scenarios come from 2023–2024.** At today's fees of 3 sat/vB or less, the whole wallet moves for about 20,000 sats, 0.15% of its value, so strategies can barely differ.
+- **Scenarios come from 2023–2024**, plus the two other-era test windows. At today's fees of 3 sat/vB or less, the whole wallet moves for about 20,000 sats, 0.15% of its value, so strategies can barely differ.
 - **Pick scenarios by the fee level before the game**, which uses no hindsight and can be applied to the test period without looking at outcomes. For example, most games from levels above 30 sat/vB, and a few calm ones for contrast.
 - **The secondary score needs a floor when displayed.** Never migrating scores about −12,500.
 - **Each scenario needs the 144 blocks before it**, or a contestant at block 0 cannot tell whether fees are high.
@@ -382,6 +391,7 @@ uv run python -m live.report                    # current standings
 
 ## Changes from the original plan
 
+- **Other-era test windows.** December 2017–January 2018 and April–May 2021 were added on 9 December 2026 as a separate test set, to check strategies outside the 2023–24 inscription era. See section 12.
 - **Day 0 outcome.** The marginal feerate rule was corrected for empty blocks, pools with smaller templates and miners that refuse sub-1 sat/vB fees. Scenarios carry 144 blocks of history. See section 12.
 - **Two challenges.** Live mainnet fee estimation is a primary goal alongside historical migration. Each has its own leaderboard.
 
