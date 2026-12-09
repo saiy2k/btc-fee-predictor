@@ -17,19 +17,13 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from core.mempool import FEE_BUCKETS
 from core.threshold import is_full, plan_threshold, threshold
 
 HERE = Path(__file__).parent
 RAW_BLOCKS = HERE / "raw" / "blocks"
 RAW_MEMPOOL = HERE / "raw" / "mempool"
 OUT = HERE / "processed"
-
-# Lower edge of each feerate bucket in johoe's log, sat/vB. Bucket i holds
-# transactions paying at least FEE_BUCKETS[i] and less than FEE_BUCKETS[i+1].
-FEE_BUCKETS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1, 1.2, 1.4, 1.7, 2, 2.5, 3, 4, 5, 6, 7, 8,
-               10, 12, 14, 17, 20, 25, 30, 40, 50, 60, 70, 80, 100, 120, 140, 170, 200, 250, 300,
-               400, 500, 600, 700, 800, 1000, 1200, 1400, 1700, 2000, 2500, 3000, 4000, 5000, 6000,
-               7000, 8000, 10000]
 
 
 def build_blocks() -> None:

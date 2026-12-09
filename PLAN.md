@@ -280,12 +280,12 @@ Some blocks only came with Bitcoin Core's whole-number fee figures, which are a 
 | Development, March–December 2023 | 45,065 | 1,801 | 10 |
 | Gap, first two weeks of 2024, unused | 2,016 | 11 | 11, not repaired |
 | Test, rest of 2024 | 51,562 | 1,088 | 0 |
-| June 2026 to 8 December 2026 | 27,300 | 8,766 | 140 |
+| June 2026 to 8 December 2026 | 27,300 | 8,766 | 87 (140 until a second run on 9 December) |
 
 What is left:
 
 - **Ten development blocks.** mempool.space has no effective feerates for them: its transaction list and its block endpoint were each asked six times. They stay marked `fee_precision = 'int'`, and no game may touch them.
-- **140 recent blocks**, all from the last two and a half days before the pull (heights 978,915–979,239). mempool.space only had raw feerates for them. Running the repair command again a few days later should pick them up.
+- **87 recent blocks**, all from the last two and a half days before the pull (heights 978,917–979,239). mempool.space only had raw feerates for them. Of the 140 left on 8 December, a second run on 9 December repaired 53; the rest still came back raw. Model A's dataset skips any row that touches them.
 - **Fifteen other-era blocks**: 502,888, and 677,916, 678,842, 678,907, 679,321, 679,879, 679,949, 680,761, 681,366, 682,105, 682,538, 683,496, 684,257, 684,511 and 685,024. Each was asked for six times and only ever came back with raw feerates. Unlike the recent ones they are unlikely to improve with time. They stay marked `fee_precision = 'int'`, and no game may touch them.
 
 The test periods were repaired without looking at their fee levels or outcomes.
@@ -350,7 +350,7 @@ Consequences for the plan:
   - Of the 8,620 recent blocks repaired in the main pass, 22% were low by a whole sat/vB or more. Half the blocks whose true 10th percentile was between 1 and 2 had read 0.
   - Of 30 sampled blocks from the 2023 development period, 12 were low by more than rounding, two of them by a factor of 4 to 5 (20 against 101, and 5 against 18).
 
-  The fetcher asks again and keeps the fractional answer; blocks where none could be had are marked, and `data/repair_blocks.py` recomputes them. The three periods in use are now repaired, apart from the 150 blocks listed under "What is on disk".
+  The fetcher asks again and keeps the fractional answer; blocks where none could be had are marked, and `data/repair_blocks.py` recomputes them. The three periods in use are now repaired, apart from the 97 blocks listed under "What is on disk".
 - **Raw feerates cannot stand in for effective ones.** A block's transaction list sometimes arrives with each transaction's own feerate instead of the effective one, mostly in the first hours after the block. In a sample of recent blocks, the 10th percentile of raw feerates was a median 0.43 times the effective figure. The live collector marks such a block, scores nothing against it, and asks again with each new block until the effective figures arrive.
 - **Fees today sit mostly below 1 sat/vB.** Nodes relay down to 0.1 sat/vB since mid-2025. Since June 2026, 46% of blocks have a threshold of 1 sat/vB or more (median 1.2, and 3.1 at the 90th percentile) and 54% sit under 1. The lower group has drifted down month by month:
 
@@ -381,7 +381,7 @@ Model A joins on Day 1. Claude and the OpenAI model join once keys exist.
 ### Commands
 
 ```
-uv run pytest                                   # 21 tests: threshold, block statistics, simulator, scorer
+uv run pytest                                   # 39 tests: threshold, block statistics, simulator, scorer, mempool, features and leakage
 uv run python -m data.build_tables              # rebuild both Parquet tables from the raw pulls
 uv run python -m data.repair_blocks --start 951974 --end 979273   # recompute whole-number blocks; can be stopped and restarted
 uv run python -m game.spread_check --start 778693 --end 823757 --out game/results/spread_check_dev.csv
@@ -389,7 +389,69 @@ uv run python -m live.collector                 # run the live benchmark; leave 
 uv run python -m live.report                    # current standings
 ```
 
+## 13. Day 1 results
+
+The plumbing was done on 9 December 2026. Next is the training loop, which is yours to write.
+
+### What was built
+
+| File | What it does |
+|---|---|
+| `core/mempool.py` | Feerate at a given depth of a mempool snapshot, and when each historical block arrived |
+| `core/features.py` | `build_features(history, tip_height)`: 22 inputs, the same code for training and live |
+| `model_a/dataset.py` | Builds `data/processed/model_a_dataset.parquet`; `load(split, horizon)` returns `X, y, meta` |
+| `model_a/evaluate.py` | `score`, `tune_margin`, `log_mse`, and the baseline report |
+| `tests/test_mempool.py`, `tests/test_features.py` | Arrival matching, and the leakage rule: no later block and no post-arrival snapshot reaches a row |
+
+### Finding the minute a block arrived
+
+The leakage rule needs the mempool as it was when block N arrived, and history only has header times. Of the first 160 blocks the live collector saw, a quarter had header times *after* the collector had seen them, by up to almost eight minutes. "The last snapshot before the header time" would have handed the model post-arrival mempools a quarter of the time. Training now finds each arrival in johoe's series itself, where the mempool falls by most of a block within a minute. Where that is unclear it falls back to an older snapshot rather than a guess. TECH_DESIGN section 2.3 has the rules and checks. The short version: on the 156 live blocks it never chose a snapshot from after the collector saw the block; on deliberately hard synthetic chains 1% of rows slip, never past the next block's arrival.
+
+A first version dropped rows whose arrival could not be found. That turned out to select on the answer: unmatched blocks are mostly cheap ones, and the next block after a dropped row had a median threshold of 0.39 sat/vB against 0.91 for kept rows. Those rows are now kept with the older snapshot.
+
+### The dataset
+
+One row per block from June 2026 to 8 December 2026. Labels are the log of the lowest threshold over the next 1, 6 and 24 blocks. The split is by time, and the first 144 blocks after each boundary are dropped.
+
+| Split | Dates | Rows | Older stand-in snapshot | Next block empty |
+|---|---|---|---|---|
+| Train | 1 June–14 October | 19,489 | 8.1% | 49 |
+| Validation | 15 October–14 November | 4,234 | 6.4% | 7 |
+| Test | 15 November–8 December | 2,937 | 7.6% | 9 |
+
+Skipped: 327 rows touching a block with untrusted fee figures (most of them near the 87 unrepaired recent blocks), 288 in the boundary gaps, 10 with an incomplete window, 10 where johoe's feed had a gap, and 4 with an untrusted next block.
+
+### Baselines to beat
+
+The loss Model A trains on, mean squared error of the log threshold of the next block:
+
+| | Last block | Average of last 6 | Training mean |
+|---|---|---|---|
+| Validation | 1.44 | 1.38 | 2.17 |
+| Test | 1.57 | 1.51 | 2.42 |
+
+Bids for the next block, scored like the live benchmark (140 vB transaction):
+
+| Bid | Validation on time | Validation cost | Test on time | Test cost |
+|---|---|---|---|---|
+| Last block | 63.2% | 109 sats | 62.9% | 157 sats |
+| Average of last 6 | 64.7% | 109 sats | 66.0% | 157 sats |
+| Last block × 1.053, tuned on validation for 76% | | | 75.5% | 165 sats |
+| Last block × 7.9, tuned on validation for 90% | | | 87.5% | 1,239 sats |
+
+- **Compare Model A against the tuned last-block bid, not the raw one.** A 5% margin alone lifts the last-block bid from 63% to 75.5% on time, because many next blocks land at or just above the last one.
+- **90% is very expensive.** It costs 7.5 times as much as 76%: covering the jumps from the sub-1 group to the 1-plus group means bidding high all the time. This supports aiming the margin at mempool.space `fastestFee`'s rate (76% live so far) rather than 90%. The test period and the live record cover different weeks, so they can't be compared directly; the live board will settle it.
+
+### Commands
+
+```
+uv run python -m model_a.dataset      # rebuild the dataset (about 10 seconds)
+uv run python -m model_a.evaluate     # baseline report
+```
+
 ## Changes from the original plan
+
+- **Day 1: block arrival in history.** Model A's mempool input is the snapshot before each block's arrival, found in the mempool series, not the last one before the header time. See section 13.
 
 - **Other-era test windows.** December 2017–January 2018 and April–May 2021 were added on 9 December 2026 as a separate test set, to check strategies outside the 2023–24 inscription era. See section 12.
 - **Day 0 outcome.** The marginal feerate rule was corrected for empty blocks, pools with smaller templates and miners that refuse sub-1 sat/vB fees. Scenarios carry 144 blocks of history. See section 12.

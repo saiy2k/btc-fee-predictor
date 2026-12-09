@@ -76,17 +76,28 @@ and never below the relay floor (1 sat/vB before mid-2025, 0.1 after)
 
 ### 2.3 Feature builder
 
-`build_features(tip_height, as_of_time) -> vector`
+`build_features(history, tip_height) -> vector` in `core/features.py`, built on Day 1.
 
-It may read only blocks at or below `tip_height` and snapshots with `taken_at <= as_of_time`. A starting feature set:
+It reads only blocks at or below `tip_height` and one mempool snapshot from before the tip arrived. `History` holds those inputs: training fills it from the Parquet tables, the live collector from its database and johoe's live feed. The same function runs in training, in the live collector and in the agent's forecast tool.
 
-- **Recent thresholds:** the last 6 blocks' thresholds, in log scale.
-- **Recent block shape:** the last block's `fee_p50`, `fee_p90` and fullness.
-- **Timing:** minutes since the last block, and the average gap over the last 6.
-- **Mempool:** pending vsize above several feerate levels, expressed in blocks' worth of space.
-- **Calendar:** hour of day and day of week, encoded as sine and cosine.
+**Which snapshot.** History has no `first_seen`, and header times are poor clocks. Of the first 160 blocks the live collector saw, a quarter had a header time *after* the collector had already seen the block, by up to 468 seconds. "The last snapshot before the header time" would therefore often have been a post-arrival mempool. `core/mempool.py` finds each block's arrival in johoe's own series instead: the mempool's total falls by most of a block's size within one minute when it lands. The rules lean towards a staler snapshot whenever they are unsure:
 
-The same function runs in training, in the live collector and in the agent's forecast tool.
+- A block takes only the first fall in its window after the previous block's fall. If that fall is too small for it, the block stays unmatched; it never skips ahead to a later fall.
+- Two blocks share a fall only if it is big enough for both. A fall clearly bigger than one block but too small for two leaves the second block unmatched.
+- Matched block: the snapshot before its fall, and no later than its header time. Unmatched block: a stand-in that is certainly earlier than the arrival. It is the newest snapshot no later than the header time and no later than the later of two moments, each known to precede the arrival: the previous matched block's pre-fall snapshot, and the header time minus 600 seconds.
+- Live: the newest johoe row no later than `first_seen` and the header time, and before the block's fall if the feed already shows it.
+
+Unmatched blocks are *kept*, not dropped. They are mostly cheap blocks whose low-fee transactions johoe's node never held, so dropping them biased the labels. A first version dropped them, together with any row whose next block was unmatched, and the dropped rows' next block had a median threshold of 0.39 sat/vB against 0.91 for kept rows.
+
+Checked on 9 December 2026: run on the 156 live blocks the collector saw, the training rule never picked a snapshot taken after the collector saw the block (median 58 seconds before). On synthetic chains made deliberately hard (a fifth of falls partial down to 5% of the block, inflow spikes, a third of headers ahead), 1% of rows got a snapshot from after the arrival. All of those had a header stamped ahead and a block whose own fall was hidden. Such a snapshot is still from before the next block arrived. That residual is accepted.
+
+**Features** (22, all at decision time; levels relative to the last non-empty block's threshold, which is itself the one absolute input, so the network can see the 1 sat/vB line):
+
+- **Recent thresholds:** log of the last non-empty block's threshold; the five before it, relative to it; the share of those six at 1 sat/vB or more.
+- **Tip shape:** empty or not, fullness, `fee_p50` and `fee_p90` relative to its threshold.
+- **Timing:** header minutes between the last two blocks, and the average over the last six.
+- **Mempool:** the bottom feerate of the projected 1st, 2nd and 4th next blocks after removing the tip's own vsize from the top, relative; the whole mempool and the part paying 1 sat/vB or more, in blocks.
+- **Calendar:** hour of day and day of week (UTC, header time) as sine and cosine.
 
 ## 3. Model A
 
@@ -285,9 +296,9 @@ The human game runs on a JavaScript copy of the simulator rules. A parity test f
 ## 7. Repository layout
 
 ```
-core/        threshold.py, features.py, schemas.py
+core/        threshold.py, blockstats.py, mempool.py, features.py, schemas.py
 data/        fetch scripts; raw/ and processed/ Parquet files
-model_a/     train.py, predict.py, calibrate.py, weights/
+model_a/     dataset.py, evaluate.py, train.py, predict.py, weights/
 live/        collector.py, adapters/, scorer.py, export.py, bids.sqlite
 game/        simulator.py, scenarios/, policies/, oracle.py
 agent/       loop.py, tools.py, models/ (claude, openai, local)
@@ -316,10 +327,10 @@ tests/       threshold, leakage, simulator, scorer, parity
 
 ## 10. Risks and open decisions
 
-- **Data availability:** settled on Day 0. Blocks and 1-minute mempool snapshots are both on disk. What remains is quality: blocks with whole-number fee figures (`fee_precision = 'int'`), whose thresholds read too low. The three periods in use were repaired on 8–9 December 2026. Left over: 140 recent blocks from the last two and a half days before the pull, which need a second run of `data/repair_blocks.py` once mempool.space has effective feerates for them, and 10 development blocks for which it has none. The test period has none left. Before the repair the oracle landed on a whole-number block in a fifth of development games, and its mean loss was 4% too low. Model A's training set and the scenario builder must both skip blocks with `fee_precision = 'int'`.
+- **Data availability:** settled on Day 0. Blocks and 1-minute mempool snapshots are both on disk. What remains is quality: blocks with whole-number fee figures (`fee_precision = 'int'`), whose thresholds read too low. The three periods in use were repaired on 8–9 December 2026. Left over: 87 recent blocks from the last two and a half days before the pull (heights 978,917–979,239), which still came back with raw feerates only on a second run on 9 December, and 10 development blocks for which mempool.space has no effective feerates. The test period has none left. Before the repair the oracle landed on a whole-number block in a fifth of development games, and its mean loss was 4% too low. Model A's training set and the scenario builder must both skip blocks with `fee_precision = 'int'`.
 - **Fee regime drift:** the lower group of thresholds fell from a median of 0.68 sat/vB in June 2026 to 0.13 in December. A model trained on the whole period should be validated on the most recent weeks, and its features should be relative to recent blocks, not absolute levels.
-- **History and live are aligned differently.** Live blocks have an exact `first_seen`; history only has header timestamps. Features that depend on the minute a block arrived (mempool depth, time since the last block) are noisier in training than live.
-- **Bid headroom:** the target on-time rate for Model A's margin is not chosen yet.
+- **History and live are aligned differently.** Live blocks have an exact `first_seen`; history only has header timestamps. Since Day 1, training finds each arrival in the mempool series (section 2.3). About 7% of rows have no arrival found and use an older stand-in snapshot, so mempool inputs are still noisier in training than live. Timing inputs use header times in both.
+- **Bid headroom:** the target on-time rate for Model A's margin is not chosen yet. On the test rows, the last-block bid tuned on validation reaches 75.5% for 165 sats per 140 vB, but 87.5% costs 1,239 sats: getting past the jumps between the sub-1 and 1-plus groups is very expensive.
 - **Score spread in the game:** measured on Day 0, see PLAN.md. It is large in fee-spike periods and negligible at today's fee levels, so scenarios must come from 2023–2024, plus the two other-era test windows (December 2017–January 2018 and April–May 2021), which are used for testing only.
 - **Server:** not chosen yet. The collector runs on the Mac for now, and every hour the Mac sleeps is a recorded gap.
 - **LLM bidding schedule and cost:** must be fixed before the collector starts.
