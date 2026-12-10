@@ -5,8 +5,8 @@ from model_a.dataset import load
 from model_a.evaluate import score, tune_margin
 
 # The real examples now: 22 numbers per row (X) and the log of the next bus's price (y).
-X_train, y_train, _ = load("train")
-X_val, y_val, _ = load("val")
+X_train, y_train, _ = load("train", era="2026")
+X_val, y_val, _ = load("val", era="2026")
 
 # Rescale every feature to a similar size, using the training rows only,
 # so no knob sits in a long narrow valley like the two-knob version did.
@@ -46,7 +46,7 @@ for i in np.argsort(-np.abs(w))[:6]:
 
 # Bids on the mock exam, scored like the live benchmark. Rows where only empty
 # blocks followed count as misses for everyone, so load them back in for scoring.
-X_bid, _, meta = load("val", keep_empty=True)
+X_bid, _, meta = load("val", era="2026", keep_empty=True)
 bid = np.exp(((X_bid - mean) / spread) @ w + b)
 lazy = meta["thr_last"]
 print("\nmock exam, each bid times a margin tuned for 76% on time:")
