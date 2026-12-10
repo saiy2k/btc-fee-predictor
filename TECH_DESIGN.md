@@ -107,7 +107,7 @@ Checked on 9 December 2026: run on the 156 live blocks the collector saw, the tr
 | Scale | Train on the logarithm of the feerate, because fees span orders of magnitude. |
 | Network | A small fully connected network: inputs, two hidden layers of about 32–64 units, one output per horizon. |
 | First loss | Mean squared error on the log target. This is the Day 1 lesson. |
-| Split | By time: train on the earliest period, validate on the next, test on the latest, with gaps between. |
+| Split | Two eras, March–December 2023 for fee spikes and June 2026 onwards for today's fee level, each split by time into train, validation and test, with 144-block gaps between. Never the game's test periods. |
 | Baseline | The last block's threshold used as the prediction. |
 | Output files | Weights, the feature scaling values and a version label. |
 | Interface | `predict(features) -> feerate in sat/vB` |

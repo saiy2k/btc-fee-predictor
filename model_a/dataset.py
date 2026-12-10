@@ -7,14 +7,30 @@ From your own code:
     from model_a.dataset import FEATURE_NAMES, load
     X, y, meta = load("train")            # y: log threshold of block N+1, natural log of sat/vB
     X, y, meta = load("val", horizon=6)   # y: log of the lowest threshold over N+1 .. N+6
+    X, y, meta = load("val", era="2023")  # one era only; meta["era"] says which row is which
 
-Period: June 2026 to the end of blocks.parquet, the fee level Model A has to
-bid at. Split by the tip's header time, and the first GAP blocks after each
-boundary are dropped so no row's inputs or labels reach across it:
+Two eras. June 2026 to the end of blocks.parquet is the fee level Model A has
+to bid at live. March-December 2023, the game's development period, adds the
+fee spikes 2026 does not have: BRC-20 in May, inscriptions in November and
+December. Each era is split by the tip's header time, and the first GAP blocks
+after each boundary are dropped so no row's inputs or labels reach across it:
 
+    era 2023 (heights 778,693-823,757; labels stop at 823,757)
+    train   1 March - 31 October 2023      includes the May spike
+    val     1 - 30 November                fees climbing (median threshold 53 sat/vB)
+    test    1 - 31 December                the peak (median 113)
+
+    era 2026 (heights from 951,975)
     train   1 June - 14 October 2026
     val     15 October - 14 November
-    test    15 November - end of data (8 December). Look at it once, at the end.
+    test    15 November - end of data (8 December)
+
+The test rows of both eras are for one look, at the end. The rest of 2024 and
+the 2017-18 and 2021 windows stay out of this table: they are the game's test
+scenarios.
+
+In 2023 every block paid 1 sat/vB or more, so share_last6_at_1plus is always 1
+there; the network can read it as a sign of which fee regime it is in.
 
 Which rows are kept (TECH_DESIGN 2.3 and PLAN section 12):
 
@@ -37,6 +53,7 @@ import argparse
 import datetime as dt
 import math
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -50,19 +67,31 @@ from core.mempool import FEE_BUCKETS
 PROCESSED = Path(__file__).resolve().parent.parent / "data" / "processed"
 OUT = PROCESSED / "model_a_dataset.parquet"
 
-START_HEIGHT = 951_975
 HORIZONS = (1, 6, 24)
 GAP = 144
+SPLITS = ("train", "val", "test")
 
 
 def _utc(day: str) -> int:
     return int(dt.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=dt.UTC).timestamp())
 
 
-SPLIT_STARTS = [("train", _utc("2026-06-01")), ("val", _utc("2026-10-15")), ("test", _utc("2026-11-15"))]
+@dataclass(frozen=True)
+class Era:
+    start_height: int
+    end_height: int | None           # last block read, labels included; None means the end of the data
+    split_starts: tuple[tuple[str, int], ...]
 
 
-def load_history(start_height: int = START_HEIGHT, end_height: int | None = None) -> History:
+ERAS = {
+    "2023": Era(778_693, 823_757, (("train", _utc("2023-03-01")), ("val", _utc("2023-11-01")),
+                                   ("test", _utc("2023-12-01")))),
+    "2026": Era(951_975, None, (("train", _utc("2026-06-01")), ("val", _utc("2026-10-15")),
+                                ("test", _utc("2026-11-15")))),
+}
+
+
+def load_history(start_height: int, end_height: int | None = None) -> History:
     """Blocks and snapshots from the Parquet tables, as a training History."""
     t = pq.read_table(PROCESSED / "blocks.parquet")
     lo = start_height - WINDOW
@@ -81,9 +110,9 @@ def load_history(start_height: int = START_HEIGHT, end_height: int | None = None
     return History(blocks, s["taken_at"].to_numpy(), s["total_vsize"].to_numpy(), vb)
 
 
-def split_of(ts: int) -> str:
+def split_of(ts: int, era: Era) -> str:
     name = None
-    for n, start in SPLIT_STARTS:
+    for n, start in era.split_starts:
         if ts >= start:
             name = n
     return name or "before"
@@ -105,21 +134,22 @@ def labels(h: History, i: int) -> dict[str, float]:
     return out
 
 
-def build(h: History) -> tuple[pa.Table, Counter]:
+def build(h: History, era_name: str) -> tuple[pa.Table, Counter]:
+    era = ERAS[era_name]
     b = h.blocks
-    rows: dict[str, list] = {c: [] for c in ("height", "timestamp", "split", "arrival_found", *FEATURE_NAMES,
+    rows: dict[str, list] = {c: [] for c in ("height", "timestamp", "era", "split", "arrival_found", *FEATURE_NAMES,
                                              *[f"y{k}" for k in HORIZONS], *[f"thr_next{k}" for k in HORIZONS],
                                              "thr_last", "avg6")}
     skipped: Counter = Counter()
     boundary_seen: dict[str, int] = {}
     for i, height in enumerate(b["height"]):
         height = int(height)
-        if height < START_HEIGHT:
+        if height < era.start_height:
             continue
         ts = int(b["timestamp"][i])
-        split = split_of(ts)
+        split = split_of(ts, era)
         if split == "before":
-            skipped["before 1 June 2026"] += 1
+            skipped["header time before the era starts"] += 1
             continue
         first = boundary_seen.setdefault(split, height)
         if split != "train" and height < first + GAP:
@@ -138,6 +168,7 @@ def build(h: History) -> tuple[pa.Table, Counter]:
         recent = thr[np.isfinite(thr)][-6:]
         rows["height"].append(height)
         rows["timestamp"].append(ts)
+        rows["era"].append(era_name)
         rows["split"].append(split)
         rows["arrival_found"].append(h.arrival[i] is not None)
         for name, v in zip(FEATURE_NAMES, x):
@@ -149,19 +180,21 @@ def build(h: History) -> tuple[pa.Table, Counter]:
     return pa.table(rows), skipped
 
 
-def load(split: str, horizon: int = 1, keep_empty: bool = False, path: Path = OUT):
-    """(X, y, meta) for one split, as numpy arrays.
+def load(split: str, horizon: int = 1, keep_empty: bool = False, era: str | None = None, path: Path = OUT):
+    """(X, y, meta) for one split, as numpy arrays, from both eras unless `era` names one.
 
     X has one column per FEATURE_NAMES entry, unscaled. y is the log threshold
-    target for the horizon. meta holds height, timestamp, thr_last (the last
-    block's threshold, the baseline's bid), avg6 and thr_next (the target in
-    sat/vB, what a bid is scored against).
+    target for the horizon. meta holds height, timestamp, era, thr_last (the
+    last block's threshold, the baseline's bid), avg6 and thr_next (the target
+    in sat/vB, what a bid is scored against).
     """
-    t = pq.read_table(path, filters=[("split", "=", split)])
+    filters = [("split", "=", split)] + ([("era", "=", era)] if era is not None else [])
+    t = pq.read_table(path, filters=filters)
     y = t[f"y{horizon}"].to_numpy()
     keep = ~np.isnan(y) & (np.isfinite(y) | keep_empty)
     X = np.column_stack([t[n].to_numpy() for n in FEATURE_NAMES])[keep]
     meta = {"height": t["height"].to_numpy()[keep], "timestamp": t["timestamp"].to_numpy()[keep],
+            "era": t["era"].to_numpy(zero_copy_only=False)[keep],
             "thr_last": t["thr_last"].to_numpy()[keep], "avg6": t["avg6"].to_numpy()[keep],
             "thr_next": t[f"thr_next{horizon}"].to_numpy()[keep]}
     return X, y[keep], meta
@@ -171,24 +204,28 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args()
-    h = load_history()
-    matched = sum(a is not None for a in h.arrival)
-    print(f"history: {len(h.blocks['height'])} blocks, {len(h.taken_at)} snapshots, "
-          f"arrival found for {matched} blocks ({matched / len(h.arrival):.1%})")
-    table, skipped = build(h)
+    tables = []
+    for name, era in ERAS.items():
+        h = load_history(era.start_height, era.end_height)
+        matched = sum(a is not None for a in h.arrival)
+        print(f"era {name}: {len(h.blocks['height'])} blocks, {len(h.taken_at)} snapshots, "
+              f"arrival found for {matched} blocks ({matched / len(h.arrival):.1%})")
+        table, skipped = build(h, name)
+        tables.append(table)
+        split = table["split"].to_numpy(zero_copy_only=False)
+        for s in SPLITS:
+            sel = split == s
+            hts = table["height"].to_numpy()[sel]
+            y1 = table["y1"].to_numpy()[sel]
+            found = table["arrival_found"].to_numpy(zero_copy_only=False)[sel]
+            print(f"  {s:5s} {sel.sum():6d} rows, heights {hts.min()}-{hts.max()}, "
+                  f"{np.isinf(y1).sum()} with an empty next block, {1 - found.mean():.1%} on a stand-in snapshot")
+        print("  skipped:")
+        for reason, n in skipped.most_common():
+            print(f"    {n:6d}  {reason}")
+    table = pa.concat_tables(tables)
     pq.write_table(table, args.out, compression="zstd")
-    split = table["split"].to_numpy(zero_copy_only=False)
     print(f"{args.out.name}: {table.num_rows} rows")
-    for name, _ in SPLIT_STARTS:
-        sel = split == name
-        hts = table["height"].to_numpy()[sel]
-        y1 = table["y1"].to_numpy()[sel]
-        found = table["arrival_found"].to_numpy(zero_copy_only=False)[sel]
-        print(f"  {name:5s} {sel.sum():6d} rows, heights {hts.min()}-{hts.max()}, "
-              f"{np.isinf(y1).sum()} with an empty next block, {1 - found.mean():.1%} on a stand-in snapshot")
-    print("skipped:")
-    for reason, n in skipped.most_common():
-        print(f"  {n:6d}  {reason}")
 
 
 if __name__ == "__main__":

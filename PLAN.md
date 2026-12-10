@@ -296,10 +296,10 @@ Proposed use of the periods:
 |---|---|---|
 | December 2017–January 2018 | 496,932–507,015 | Other-era test scenarios. Downloaded, not analysed. |
 | April–May 2021 | 677,223–685,718 | Other-era test scenarios. Downloaded, not analysed. |
-| March–December 2023 | 778,693–823,757 | Development and training scenarios |
+| March–December 2023 | 778,693–823,757 | Development and training scenarios; also Model A training, validation and test (section 13) |
 | First two weeks of 2024 | 823,758–825,773 | Gap, unused |
 | Rest of 2024 | 825,774–877,335 | Test scenarios. Downloaded, not analysed. |
-| June 2026 to now | from 951,975 | Model A, which has to compete at today's fee levels |
+| June 2026 to now | from 951,975 | Model A, which has to compete at today's fee levels. Model A also trains on March–December 2023 for its spikes (section 13). |
 
 January and February 2023 are left out: most of those blocks only have whole-number fee figures, and the mempool was often empty.
 
@@ -411,15 +411,22 @@ A first version dropped rows whose arrival could not be found. That turned out t
 
 ### The dataset
 
-One row per block from June 2026 to 8 December 2026. Labels are the log of the lowest threshold over the next 1, 6 and 24 blocks. The split is by time, and the first 144 blocks after each boundary are dropped.
+One row per block, from two eras. Labels are the log of the lowest threshold over the next 1, 6 and 24 blocks. Each era is split by time, and the first 144 blocks after each boundary are dropped. `load(split)` returns both eras; `load(split, era="2026")` one of them.
 
-| Split | Dates | Rows | Older stand-in snapshot | Next block empty |
-|---|---|---|---|---|
-| Train | 1 June–14 October | 19,489 | 8.1% | 49 |
-| Validation | 15 October–14 November | 4,234 | 6.4% | 7 |
-| Test | 15 November–8 December | 2,937 | 7.6% | 9 |
+June–December 2026 is the fee level Model A bids at live, but it has no fee spikes. March–December 2023, added on 10 December 2026, brings them: BRC-20 in May and inscriptions in November and December. Its split puts a spike in each part. The rest of 2024 and the 2017–18 and 2021 windows stay out: they are the game's test scenarios, and a test checks that Model A's eras never reach them.
 
-Skipped: 327 rows touching a block with untrusted fee figures (most of them near the 87 unrepaired recent blocks), 288 in the boundary gaps, 10 with an incomplete window, 10 where johoe's feed had a gap, and 4 with an untrusted next block.
+| Era | Split | Dates | Rows | Older stand-in snapshot | Next block empty |
+|---|---|---|---|---|---|
+| 2023 | Train | 1 March–31 October | 35,550 | 5.2% | 82 |
+| 2023 | Validation | November (median threshold 53 sat/vB) | 4,293 | 1.0% | 16 |
+| 2023 | Test | December (median 113) | 4,421 | 1.6% | 23 |
+| 2026 | Train | 1 June–14 October | 19,489 | 8.1% | 49 |
+| 2026 | Validation | 15 October–14 November | 4,234 | 6.4% | 7 |
+| 2026 | Test | 15 November–8 December | 2,937 | 7.6% | 9 |
+
+Skipped in 2026: 327 rows touching a block with untrusted fee figures (most of them near the 87 unrepaired recent blocks), 288 in the boundary gaps, 10 with an incomplete window, 10 where johoe's feed had a gap, and 4 with an untrusted next block. In 2023: 360 where johoe's feed had a gap, 288 in the boundary gaps, 114 touching one of the ten untrusted blocks, 29 with a header time before 1 March and 10 with an untrusted next block. Arrival matching found 95% of 2023 blocks, against 92% in 2026.
+
+In 2023 every block paid 1 sat/vB or more, so `share_last6_at_1plus` is always 1 there. It stays as an input: it tells the network which fee regime it is in.
 
 ### Baselines to beat
 
@@ -439,8 +446,20 @@ Bids for the next block, scored like the live benchmark (140 vB transaction):
 | Last block × 1.053, tuned on validation for 76% | | | 75.5% | 165 sats |
 | Last block × 7.9, tuned on validation for 90% | | | 87.5% | 1,239 sats |
 
+The 2023 era, on the same terms (cost for a 140 vB transaction):
+
+| | Validation | Test |
+|---|---|---|
+| Log error, last block | 0.052 | 0.078 |
+| Log error, average of last 6 | 0.053 | 0.067 |
+| Last block, on time and cost | 65.6%, 9,768 sats | 66.7%, 20,065 sats |
+| Last block × 1.045, tuned on 2023 validation for 76% | | 73.6%, 20,965 sats |
+| Last block × 1.196, tuned for 90% | | 86.9%, 24,003 sats |
+
 - **Compare Model A against the tuned last-block bid, not the raw one.** A 5% margin alone lifts the last-block bid from 63% to 75.5% on time, because many next blocks land at or just above the last one.
 - **90% is very expensive.** It costs 7.5 times as much as 76%: covering the jumps from the sub-1 group to the 1-plus group means bidding high all the time. This supports aiming the margin at mempool.space `fastestFee`'s rate (76% live so far) rather than 90%. The test period and the live record cover different weeks, so they can't be compared directly; the live board will settle it.
+- **Spikes are smooth block to block; 2026 is not.** The last-block log error is 0.05–0.08 in 2023 and 1.4–1.6 in 2026, so the 2026 rows will dominate a squared-error loss. In 2023 the hard part is the money: a miss or a margin costs thousands of sats, not tens.
+- **One margin does not fit both eras at 90%.** At 76%, one margin tuned on both validation sets (1.047) suits both. At 90% the eras need 1.2 and 7.9; one margin of 1.71 overpays in 2023 (96.9% on time) and falls short in 2026 (82.5%). A model that tells the regimes apart can carry its own headroom; a fixed margin cannot.
 
 ### Commands
 
@@ -451,6 +470,7 @@ uv run python -m model_a.evaluate     # baseline report
 
 ## Changes from the original plan
 
+- **Model A sees fee spikes.** Its dataset adds March–December 2023, split into its own train, validation and test, so the model has seen a fee spike before it meets a migration rush. See section 13. Added 10 December 2026.
 - **Day 1: block arrival in history.** Model A's mempool input is the snapshot before each block's arrival, found in the mempool series, not the last one before the header time. See section 13.
 
 - **Other-era test windows.** December 2017–January 2018 and April–May 2021 were added on 9 December 2026 as a separate test set, to check strategies outside the 2023–24 inscription era. See section 12.
