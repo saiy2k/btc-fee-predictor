@@ -75,15 +75,24 @@ def adam(params, grads, memory, t, learning_rate, beta1=0.9, beta2=0.999):
 
 
 def moved(params, start):
-    """How far each layer's weights are from their random start, as a share of their starting size."""
-    return [float(np.abs(W - W0).mean() / np.abs(W0).mean()) for (W, _), (W0, _) in zip(params, start)]
+    """How far each layer's weights are from their random start, as a share of their starting size.
+    A layer that started at zero is measured against the size a He start would have given it."""
+    def start_size(W0):
+        return np.abs(W0).mean() or np.sqrt(2.0 / W0.shape[0]) * np.sqrt(2.0 / np.pi)
+    return [float(np.abs(W - W0).mean() / start_size(W0)) for (W, _), (W0, _) in zip(params, start)]
 
 
 def train(X, y, X_val, y_val, hidden, kind, rounds=ROUNDS, learning_rate=None, seed=SEED, report=(),
-          optimizer=OPTIMIZER):
-    """Full-batch training. Keeps the knobs from the round with the lowest mock-exam loss."""
+          optimizer=OPTIMIZER, depth=2, zero_output=False):
+    """Full-batch training. Keeps the knobs from the round with the lowest mock-exam loss.
+
+    depth is how many hidden layers of `hidden` clerks; 0 is the straight-line model of the warm-ups.
+    zero_output starts the output layer at zero, so every guess at round 0 is exactly 0."""
     learning_rate = learning_rate or LEARNING_RATE[optimizer]
-    params = init([X.shape[1], hidden, hidden, 1], np.random.default_rng(seed))
+    params = init([X.shape[1], *[hidden] * depth, 1], np.random.default_rng(seed))
+    if zero_output:
+        for knob in params[-1]:
+            knob[:] = 0.0
     start = [[W.copy(), b.copy()] for W, b in params]
     memory = [[[np.zeros_like(k), np.zeros_like(k)] for k in layer] for layer in params]
     best_val, best_params, best_round = np.inf, None, 0
