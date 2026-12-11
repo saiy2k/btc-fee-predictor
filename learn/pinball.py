@@ -73,4 +73,4 @@ for name, pred in models:
     s = score(pred * m, meta["thr_next"])
     print(f"  {name:28s} margin {m:5.2f}   on time {s['on_time']:.1%}   cost {s['cost_sats']:6.1f} sats")
 
-print("\nto beat: 145.2 sats, the squared-error model in learn/twenty_two_inputs.py")
+print("\nto beat: 234.3 sats, the squared-error model in learn/twenty_two_inputs.py")

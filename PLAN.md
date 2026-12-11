@@ -420,15 +420,19 @@ June–December 2026 is the fee level Model A bids at live, but it has no fee sp
 | 2023 | Train | 1 March–31 October | 35,550 | 5.2% | 82 |
 | 2023 | Validation | November (median threshold 53 sat/vB) | 4,293 | 1.0% | 16 |
 | 2023 | Test | December (median 113) | 4,421 | 1.6% | 23 |
-| 2026 | Train | 1 June–14 October | 19,489 | 8.1% | 49 |
-| 2026 | Validation | 15 October–14 November | 4,234 | 6.4% | 7 |
+| 2026 | Train | 1 June–31 October | 22,050 | 8.0% | 52 |
+| 2026 | Validation | 1–14 November | 1,674 | 5.2% | 3 |
 | 2026 | Test | 15 November–8 December | 2,937 | 7.6% | 9 |
 
-Skipped in 2026: 327 rows touching a block with untrusted fee figures (most of them near the 87 unrepaired recent blocks), 288 in the boundary gaps, 10 with an incomplete window, 10 where johoe's feed had a gap, and 4 with an untrusted next block. In 2023: 360 where johoe's feed had a gap, 288 in the boundary gaps, 114 touching one of the ten untrusted blocks, 29 with a header time before 1 March and 10 with an untrusted next block. Arrival matching found 95% of 2023 blocks, against 92% in 2026.
+On 11 December 2026 the 2026 validation split moved from 15 October to 1 November. From late September a cheap camp near 0.12 sat/vB appeared, and on 18 October the 0.3–0.9 sat/vB middle band vanished: blocks since pay about 0.12 or about 1. Training ended on 14 October, so it held none of that regime, and no model beat the last block on validation. The test split did not change.
+
+Skipped in 2026: 327 rows touching a block with untrusted fee figures (most of them near the 87 unrepaired recent blocks), 287 in the boundary gaps, 10 with an incomplete window, 10 where johoe's feed had a gap, and 4 with an untrusted next block. In 2023: 360 where johoe's feed had a gap, 288 in the boundary gaps, 114 touching one of the ten untrusted blocks, 29 with a header time before 1 March and 10 with an untrusted next block. Arrival matching found 95% of 2023 blocks, against 92% in 2026.
 
 In 2023 every block paid 1 sat/vB or more, so `share_last6_at_1plus` is always 1 there. It stays as an input: it tells the network which fee regime it is in.
 
 ### Baselines to beat
+
+These tables use the first 2026 split (validation 15 October–14 November). On the current validation split (1–14 November) the last block's log error is 1.58, and it is on time 62.8% of the time for 145 sats, or 160 sats times a margin of 1.11 tuned for 76%.
 
 The loss Model A trains on, mean squared error of the log threshold of the next block:
 

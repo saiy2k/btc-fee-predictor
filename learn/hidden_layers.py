@@ -157,7 +157,7 @@ def main():
     bid_report("pay what the last bus cost", meta["thr_last"], thr_next)
     for kind, (_, hidden, params) in results.items():
         bid_report(f"hidden {hidden}x{hidden}, {kind}", np.exp(forward(params, X_bid)[0]), thr_next)
-    print("  linear models, for reference:   squared 145.2 sats, pinball 145.5 sats")
+    print("  linear squared, for reference: 234.3 sats (learn/twenty_two_inputs.py)")
 
 
 if __name__ == "__main__":

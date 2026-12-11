@@ -16,7 +16,8 @@ def test_each_era_splits_by_its_own_dates():
     e = ERAS["2026"]
     assert split_of(_utc("2026-05-31"), e) == "before"
     assert split_of(_utc("2026-07-01"), e) == "train"
-    assert split_of(_utc("2026-10-20"), e) == "val"
+    assert split_of(_utc("2026-10-20"), e) == "train"     # the two-camp weeks start in training
+    assert split_of(_utc("2026-11-05"), e) == "val"
     assert split_of(_utc("2026-12-01"), e) == "test"
 
 

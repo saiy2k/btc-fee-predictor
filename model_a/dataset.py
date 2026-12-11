@@ -21,9 +21,14 @@ after each boundary are dropped so no row's inputs or labels reach across it:
     test    1 - 31 December                the peak (median 113)
 
     era 2026 (heights from 951,975)
-    train   1 June - 14 October 2026
-    val     15 October - 14 November
+    train   1 June - 31 October 2026       includes the switch to two fee camps
+    val     1 - 14 November
     test    15 November - end of data (8 December)
+
+In 2026 a cheap camp near 0.12 sat/vB appeared from late September, and on
+18 October the 0.3-0.9 sat/vB middle band vanished: buses since pay about 0.12
+or about 1. The boundary was moved from 15 October to 1 November on 11 December
+2026 so the training rows hold some of that regime; the test split is unchanged.
 
 The test rows of both eras are for one look, at the end. The rest of 2024 and
 the 2017-18 and 2021 windows stay out of this table: they are the game's test
@@ -86,7 +91,7 @@ class Era:
 ERAS = {
     "2023": Era(778_693, 823_757, (("train", _utc("2023-03-01")), ("val", _utc("2023-11-01")),
                                    ("test", _utc("2023-12-01")))),
-    "2026": Era(951_975, None, (("train", _utc("2026-06-01")), ("val", _utc("2026-10-15")),
+    "2026": Era(951_975, None, (("train", _utc("2026-06-01")), ("val", _utc("2026-11-01")),
                                 ("test", _utc("2026-11-15")))),
 }
 
