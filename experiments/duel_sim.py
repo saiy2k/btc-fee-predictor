@@ -65,24 +65,27 @@ def simulate(keep, grid, F, col, k, pol: Duel, trials: int, hours: float, seed: 
             "p_behind": float(np.mean(np.array(leads) < 0)), "chunks": len(blocks)}
 
 
-def policies() -> list[Duel]:
-    out = []
-    for scale, k0s in (("opp", (2.0, 4.0, 8.0, 16.0)), ("one", (2.0, 4.0, 8.0, 16.0))):
-        for k0, eta, eps in itertools.product(k0s, (0.1, 0.2, 0.4), (0.0, 0.01, 0.02, 0.04)):
-            out.append(Duel(kappa0=k0, eta=eta, eps=eps, scale=scale))
-    return out
+DEFAULT_GRID = "kappa0=2,4,8,16;eta=0.1,0.2,0.4;eps=0,0.01,0.02,0.04;scale=opp,one"
+
+
+def policies(grid: str = DEFAULT_GRID) -> list[Duel]:
+    """Every combination of the knob values in `grid`, e.g. "kappa0=4,8;eta=0.4,0.6;eps=0.01;scale=opp"."""
+    g = dict(part.split("=") for part in grid.split(";"))
+    return [Duel(kappa0=k0, eta=eta, eps=eps, scale=sc)
+            for sc, k0, eta, eps in itertools.product(g["scale"].split(","), *[[float(v) for v in g[n].split(",")]
+                                                                               for n in ("kappa0", "eta", "eps")])]
 
 
 def one_duel(args) -> dict:
-    col, k, recipe, db, use_stage2, trials, hours = args
-    keep, grid, F = aligned(k, recipe, (0,), db)
+    col, k, recipe, db, use_stage2, trials, hours, grid = args
+    keep, grid_, F = aligned(k, recipe, (0,), db)
     if use_stage2:
         from experiments.stage2_eval import cross_stage2
         from model_a import stage2
         projs = stage2.snapshots(sqlite3.connect(f"file:{db}?mode=ro", uri=True))
-        F = cross_stage2(keep, grid, F, projs, k)
+        F = cross_stage2(keep, grid_, F, projs, k)
     rows = [{"kappa0": p.kappa0, "eta": p.eta, "eps": p.eps, "scale": p.scale,
-             **simulate(keep, grid, F, col, k, p, trials, hours)} for p in policies()]
+             **simulate(keep, grid_, F, col, k, p, trials, hours)} for p in policies(grid)]
     return {"opponent": col, "k": k, "recipe": recipe, "stage2": use_stage2, "rows": rows}
 
 
@@ -95,8 +98,10 @@ def main() -> None:
     ap.add_argument("--chunk-hours", type=float, default=24)
     ap.add_argument("--duels", default=None, help="comma list of opponent columns, default all")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--grid", default=DEFAULT_GRID)
+    ap.add_argument("--tag", default="")
     a = ap.parse_args()
-    todo = [(col, k, a.recipe, a.db, a.stage2, a.trials, a.chunk_hours) for col, k in DUELS
+    todo = [(col, k, a.recipe, a.db, a.stage2, a.trials, a.chunk_hours, a.grid) for col, k in DUELS
             if not a.duels or col in a.duels.split(",")]
     with ProcessPoolExecutor(a.jobs) as ex:
         out = list(ex.map(one_duel, todo))
@@ -106,7 +111,7 @@ def main() -> None:
         with pd.option_context("display.width", 200):
             print(df.head(10).to_string(index=False, float_format="{:.3f}".format))
     OUT.mkdir(exist_ok=True)
-    tag = f"{a.recipe}{'_s2' if a.stage2 else ''}"
+    tag = f"{a.recipe}{'_s2' if a.stage2 else ''}{a.tag}"
     (OUT / f"duel_sim_{tag}.json").write_text(json.dumps(out, indent=1))
 
 

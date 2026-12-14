@@ -39,14 +39,19 @@ TARGETS = {1: (0.75,), 2: (0.90,), 3: (0.83, 0.90)}
 RULES = {"last x m": "thr_last", "lowest of 6 x m": "min6", "median of 6 x m": "med6"}
 
 
-def policies() -> list[Duel]:
+DEFAULT_GRID = "kappa0=2,4,8,16;eta=0.1,0.2,0.4;eps=0,0.01,0.02,0.04;scale=opp,one"
+
+
+def policies(grid: str = DEFAULT_GRID) -> list[Duel]:
+    """Every combination of the knob values in `grid`, e.g. "kappa0=4,8;eta=0.4,0.6;eps=0.01;scale=opp"."""
+    g = dict(part.split("=") for part in grid.split(";"))
     return [Duel(kappa0=k0, eta=eta, eps=eps, scale=sc)
-            for sc, k0, eta, eps in itertools.product(("opp", "one"), (2.0, 4.0, 8.0, 16.0), (0.1, 0.2, 0.4),
-                                                       (0.0, 0.01, 0.02, 0.04))]
+            for sc, k0, eta, eps in itertools.product(g["scale"].split(","), *[[float(v) for v in g[n].split(",")]
+                                                                               for n in ("kappa0", "eta", "eps")])]
 
 
 def one_k(args) -> list[dict]:
-    k, recipe = args
+    k, recipe, grid_spec = args
     w = walk(k, recipe, start=START, end=END)
     df = load_wide(unseal=True)
     df = df[(df.era == "2026") & (df.timestamp >= utc(START)) & (df.timestamp < END)]
@@ -64,7 +69,7 @@ def one_k(args) -> list[dict]:
             starts = np.arange(ts[0] // STEP * STEP, ts[-1] - WINDOW, STEP)
             wins = [np.flatnonzero((ts >= s) & (ts < s + WINDOW)) for s in starts]
             wins = [x for x in wins if len(x) > 300]
-            for pol in policies():
+            for pol in policies(grid_spec):
                 res = [compare(replay(grid, F[x], opp[x], thr[x], h[x], k, pol)["bid"], opp[x], thr[x]) for x in wins]
                 out.append({"k": k, "target": target, "rule": rule, "m": float(m), **pol.__dict__, "windows": len(wins),
                             "p_win": float(np.mean([r["wins"] for r in res])),
@@ -79,10 +84,12 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--recipe", default="r14w_hl8")
     ap.add_argument("--k", default="1,2,3")
+    ap.add_argument("--grid", default=DEFAULT_GRID)
+    ap.add_argument("--tag", default="")
     a = ap.parse_args()
     ks = [int(x) for x in a.k.split(",")]
     with ProcessPoolExecutor(len(ks)) as ex:
-        rows = [r for part in ex.map(one_k, [(k, a.recipe) for k in ks]) for r in part]
+        rows = [r for part in ex.map(one_k, [(k, a.recipe, a.grid) for k in ks]) for r in part]
     df = pd.DataFrame(rows)
     key = ["kappa0", "eta", "eps", "scale"]
     summary = df.groupby(key).agg(min_p_win=("p_win", "min"), mean_p_win=("p_win", "mean"),
@@ -94,7 +101,7 @@ def main() -> None:
             print(f"k={k} target {target} {rule:16s} m={best.m:.2f}: best {best.kappa0:g}/{best.eta:g}/{best.eps:g}/{best.scale}"
                   f" p_win {best.p_win:.2f} saving {best.saving_mean:+.1%} ({int(best.windows)} windows)")
     OUT.mkdir(exist_ok=True)
-    (OUT / f"duel_sim_hist_{a.recipe}.json").write_text(json.dumps(rows, indent=1))
+    (OUT / f"duel_sim_hist_{a.recipe}{a.tag}.json").write_text(json.dumps(rows, indent=1))
 
 
 if __name__ == "__main__":
