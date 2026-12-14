@@ -25,9 +25,10 @@ from live.sources import Sources
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
 REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
-RAW_WAIT = 10        # seconds to wait for mempool.space's own effective feerates on a fresh block before rebuilding
+RAW_WAIT = 0         # seconds to wait for mempool.space's own effective feerates on a fresh block before rebuilding
                      # them from the raw block for the models (until 14 Dec 2026 the models sat out instead, after
-                     # waiting 45 s; their figures can take 25 minutes: docs/beat-mempool-core-log.md section 14)
+                     # waiting 45 s; their figures can take 25 minutes: docs/beat-mempool-core-log.md section 14).
+                     # None of the 12 waits on 14 Dec, 10 to 160 s, ended with them in, so no wait (section 15).
 
 
 def log(msg: str) -> None:

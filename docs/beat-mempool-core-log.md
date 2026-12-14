@@ -10,6 +10,8 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 - **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models: r14w from block 980,104, r14w_hl8 (8-day half-life) from block 980,107 (sections 7 and 8). Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, from 08:40 UTC (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
 - **Best so far (the live setup, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 35%, Core target 3 by 41%, `halfHourFee` by 6%, precise `fastestFee` by 14%, whole-number `fastestFee` by 19% (section 10). Two test days are not proof: the frozen live race decides.
+- **Live so far (14 December from 07:20 UTC, about 48 blocks, not frozen yet):** the model alone (`duel/…`) wins all 5 duels. With stage 2 (`duel2/…`) it wins 4, and is one on-time bus behind both `fastestFee`s while 46% cheaper (section 15).
+- **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
 
@@ -33,7 +35,7 @@ mempool.space and Bitcoin Core are two well-known ticket advisers. Each gives on
 1. **A model of chances.** For each horizon k (1, 2 or 3 buses) a LightGBM model answers: "if I bid g sat/vB now, what is the chance I'm on time?", for every g on a fine grid. It is retrained every 6 hours on everything known so far. A row 4 days old counts half as much as today's. This is the 14 December run's Model A, extended to 2 and 3 blocks.
 2. **A price on lateness.** The contestant picks the cheapest bid worth taking, given a price λ on being on time. A bid that buys a lot of extra chance for a little more money is taken; one that buys little is not.
 3. **A knob that watches the duel.** λ is the opponent's current quote times κ. Every bus where the opponent was on time and we were late raises κ. Every bus the other way round lowers it. κ also creeps up slowly while we aren't a little ahead. So the contestant pays for reliability when it falls behind and saves when it is ahead. It only uses buses that have already left, never the one it is bidding for.
-4. **A fallback.** If the model can't bid, the contestant bids the opponent's own quote, so that bus is a tie and none is skipped. This happens when a recent block's fee figures are still incomplete on mempool.space.
+4. **A fallback.** If the model can't bid, the contestant bids the opponent's own quote, so that bus is a tie and none is skipped. Until 14 December 12:57 UTC this happened when a recent block's fee figures were still incomplete on mempool.space. Since then the collector rebuilds those figures itself (section 14), and it has not happened again.
 
 The opponents are asked twice: a few seconds after each block, at the same moment as our bid, and again about a minute later. The second ask checks that a quote taken just after a block isn't stale.
 
@@ -325,3 +327,25 @@ So far the model-only contestants copied their opponents on 6 of the 32 blocks t
 - **New tests:** the genesis block's transaction id, segwit sizes and links, the three package cases, and that scores never see rebuilt figures. 71 tests pass.
 - **Dry run:** on a copy of the live database, block 980,135 rebuilt to p10 1.218 (raw 1.205), and all ten duel contestants bid from the model instead of copying.
 - **Deployed:** collector restarted at 12:57 UTC.
+
+### 15. Afternoon check: the rebuilt figures hold up, and no more waiting (15:35 UTC)
+
+**Rebuilt figures, live:**
+
+- **Eight raw blocks:** from 13:18 to 15:04 UTC, eight blocks arrived with raw feerates only, and the models bid on rebuilt figures each time.
+- **They matched:** when mempool.space's own figures arrived, up to 24 minutes later, the 10th percentile was within 0.3% of ours on all eight.
+- **No more copying:** no duel contestant has copied its opponent since the 12:57 restart (19 blocks, 980,136 to 980,154).
+
+**The wait never helped:**
+
+- **Twelve waits:** all twelve waits for mempool.space's figures on 14 December, 10 to 160 s long, ended with the block still raw.
+- **The cost:** on a raw block the wait added about 12 s, and bids came 25 to 32 s after the block.
+- **The change:** `RAW_WAIT` is now 0, so raw blocks go straight to the rebuild. Collector restarted at 15:35 UTC.
+
+The rest of the delay comes from mempool.space itself. It often answers a fresh block with whole-number fee ranges, so the collector asks again up to four times before reading the summary. Every contestant, opponents included, is quoted at the same moment, so this is fair to all; it only makes it a little more likely that the next block arrives first, and then the bids are marked late and not scored.
+
+**Standings since 07:20 UTC (about 48 buses per duel):**
+
+- **Model alone (`duel/…`):** wins all five duels, cheaper by 25% to 40%.
+- **With stage 2 (`duel2/…`):** wins four. Against both `fastestFee`s it is 37 on time against 38, and 46% cheaper. The knob raises κ when it falls behind like this.
+- **What fees did:** the cheapest seat jumped between a cheap camp (0.13 to 0.17 sat/vB) and just above 1 sat/vB (1.001 to 2.0). `fastestFee` sat at 1.0 and missed about one bus in five, each time the seat was above 1, often only by a hair (1.001 to 1.04). Our misses were mostly cheap bids of about 0.2 when the next bus landed above 1.
