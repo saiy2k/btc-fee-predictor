@@ -1,0 +1,12 @@
+
+within 1 block: 172 tips, 979275-979479 (8-10 December)
+  Model A at 76%                               on time  76.2%  cost  232.7
+  last bus × margin at 76%                     on time  76.2%  cost  215.9
+  mempool.space/fastestFee                     on time  74.4%  cost  215.8   |  at that rate: Model A  218.9 (+1%), last bus × margin  187.7
+  mempool.space/fastestFee-integer             on time  73.3%  cost  230.3   |  at that rate: Model A  207.7 (-10%), last bus × margin  185.6
+
+within 6 blocks: 167 tips, 979275-979479 (8-10 December)
+  Model A at 76%                               on time  76.0%  cost  102.1
+  lowest of 6 × margin at 76%                  on time  76.0%  cost   92.3
+  mempool.space/hourFee                        on time  41.3%  cost   86.1   |  at that rate: Model A   29.8 (-65%), lowest of 6 × margin   89.6
+  bitcoin-core/target-6                        on time  82.6%  cost  140.7   |  at that rate: Model A  118.5 (-16%), lowest of 6 × margin   95.9

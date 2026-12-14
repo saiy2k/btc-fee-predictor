@@ -348,3 +348,34 @@ None of the network versions beat the rule. So two things together make Model A 
 - **The tool**: gradient-boosted trees (LightGBM). The same job in the small network does worse than the rule. My best guess at why, which I haven't tested: bus prices sit in tight camps (about 0.12 to 0.15, and exactly 1, 2, 3 ... sat/vB), and the on-time chance jumps at those exact prices. A tree can cut at "bid ≥ 0.146" exactly. A 16-unit ReLU network has to bend straight-line pieces to fit the jumps, so it smooths them out, and the cheapest on-time bid then lands a little too high. That costs most on cheap buses, where 0.146 against 0.18 is already 23% more.
 
 This is a common pattern with tables of numbers that have sharp steps: trees usually beat small networks. It doesn't mean networks can't learn this. They would need many more units and rounds, or hand-made inputs that mark the jumps.
+
+### 19. Against mempool.space and Bitcoin Core (06:05 UTC)
+
+mempool.space's `fastestFee` and `hourFee` and Bitcoin Core's estimate have no history to replay, so they never ran on the rolling weeks. The live board has logged them since block 979,275 (8 December), though. Those blocks fall inside the after-the-test window, where Model A and the rules were already walked forward (section 17). So on the blocks both have (8 December 11:47 to 10 December 00:22 UTC), everyone can be scored against the same threshold (`experiments/external_replay.py`). That threshold is the repaired one the models are scored on. The live board's own thresholds match it on 92% of these blocks.
+
+mempool.space and Core have no knob: each is on time however often it happens to be. So Model A and the rule are shown at the same on-time rate as each estimator. Their knob is set with hindsight over these same blocks, which flatters them a little.
+
+**Next block** (172 blocks):
+
+| Contestant | On time | Cost (sats) | Model A at that rate | Last bus × margin at that rate |
+|---|---|---|---|---|
+| mempool.space `fastestFee` | 74.4% | 215.8 | 218.9 (+1%) | 187.7 (−13%) |
+| mempool.space `fastestFee`, whole sat/vB | 73.3% | 230.3 | 207.7 (−10%) | 185.6 (−19%) |
+| At 76% | | | 232.7 | 215.9 |
+
+**Within 6 blocks** (167 blocks):
+
+| Contestant | On time | Cost (sats) | Model A at that rate | Lowest of 6 × margin at that rate |
+|---|---|---|---|---|
+| mempool.space `hourFee` | 41.3% | 86.1 | 29.8 (−65%) | 89.6 (+4%) |
+| Bitcoin Core, 6-block target | 82.6% | 140.7 | 118.5 (−16%) | 95.9 (−32%) |
+| At 76% | | | 102.1 | 92.3 |
+
+What this says, plainly:
+
+- On these two days, **the simple rules beat everyone**, Model A included. This is the 8 to 10 December stretch where Model A tied the rule in section 17. It was an expensive spell (over 200 sats a transaction for the next block), with long runs of dear buses.
+- Model A matches `fastestFee` at the same reliability and beats the whole-number version by 10%. For 6 blocks it beats Core's estimate by 16% at Core's reliability.
+- `hourFee` is a poor guide to "within 6 blocks": it was on time only 41% of the time. (It aims at about an hour, which is 6 blocks on average, but its price is a mid-queue guess rather than a guarantee.)
+- 172 blocks over two days is a small sample, and it is one regime. The sealed test's three full weeks remain the main evidence. There, Model A beat the rule by 16% and 55%.
+
+The live-board summary (`experiments/live_board.py`) now lists all of them: `fastestFee` and its whole-number version next to Model A for the next block, `hourFee` and Core's 6-block target next to it for 6 blocks, and Core's 2-block target and `halfHourFee` on their own. Model A has no 2- or 3-block model.

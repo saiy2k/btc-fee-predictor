@@ -1,0 +1,84 @@
+{
+ "h1": {
+  "tips": 172,
+  "from": 979275,
+  "to": 979479,
+  "Model A at 76%": {
+   "on_time": 0.7616279069767442,
+   "cost": 232.70613367790696
+  },
+  "last bus \u00d7 margin at 76%": {
+   "on_time": 0.7616279069767442,
+   "cost": 215.8769077600521
+  },
+  "mempool.space/fastestFee": {
+   "own": {
+    "on_time": 0.7441860465116279,
+    "cost": 215.8213953488372
+   },
+   "Model A at the same on-time": {
+    "on_time": 0.7441860465116279,
+    "cost": 218.92864610465108
+   },
+   "last bus \u00d7 margin at the same on-time": {
+    "on_time": 0.7441860465116279,
+    "cost": 187.71684672331463
+   }
+  },
+  "mempool.space/fastestFee-integer": {
+   "own": {
+    "on_time": 0.7325581395348837,
+    "cost": 230.34883720930233
+   },
+   "Model A at the same on-time": {
+    "on_time": 0.7325581395348837,
+    "cost": 207.70102573011624
+   },
+   "last bus \u00d7 margin at the same on-time": {
+    "on_time": 0.7325581395348837,
+    "cost": 185.62064817279523
+   }
+  }
+ },
+ "h6": {
+  "tips": 167,
+  "from": 979275,
+  "to": 979479,
+  "Model A at 76%": {
+   "on_time": 0.7604790419161677,
+   "cost": 102.12527901053893
+  },
+  "lowest of 6 \u00d7 margin at 76%": {
+   "on_time": 0.7604790419161677,
+   "cost": 92.29294521318141
+  },
+  "mempool.space/hourFee": {
+   "own": {
+    "on_time": 0.41317365269461076,
+    "cost": 86.06646706586825
+   },
+   "Model A at the same on-time": {
+    "on_time": 0.41317365269461076,
+    "cost": 29.842516631736526
+   },
+   "lowest of 6 \u00d7 margin at the same on-time": {
+    "on_time": 0.4251497005988024,
+    "cost": 89.60579285325827
+   }
+  },
+  "bitcoin-core/target-6": {
+   "own": {
+    "on_time": 0.8263473053892215,
+    "cost": 140.70670658682633
+   },
+   "Model A at the same on-time": {
+    "on_time": 0.8263473053892215,
+    "cost": 118.49207131664672
+   },
+   "lowest of 6 \u00d7 margin at the same on-time": {
+    "on_time": 0.8502994011976048,
+    "cost": 95.91938362423566
+   }
+  }
+ }
+}
