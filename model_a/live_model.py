@@ -79,7 +79,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for s, b in zip(SEEDS, boosters):
         b.save_model(str(OUT / f"seed{s}.txt"))
-    meta = {"version": f"cdf-h1-{time.strftime('%Y%m%d', time.gmtime(cutoff))}", "features": FEATURES,
+    meta = {"version": f"cdf-h1-{time.strftime('%Y%m%d', time.gmtime(cutoff))}-grid2", "features": FEATURES,
             "grid": GRID.tolist(), "lam": lam, "rival_margin": margin, "target": TARGET,
             "train_rows": len(train), "trained_until": cutoff, "knob_rows": len(knob),
             "knob_from": cutoff, "knob_to": newest, "knob_model": model_out, "knob_rule": rule_out}

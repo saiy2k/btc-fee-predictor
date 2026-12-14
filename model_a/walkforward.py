@@ -209,6 +209,8 @@ def honest_at(res: pd.DataFrame, weeks: tuple[str, ...], on_time: float = TARGET
     over these weeks, and the cost is read off that curve. Contestants that land above or below 76% with
     their daily knob are then compared at the same reliability."""
     r = res[res.week.isin(weeks)]
+    if r.empty:
+        return float("nan")
     pts = []
     for t in r.iloc[0]["_honest_curve"]:
         bids = np.concatenate([c[t] for c in r._honest_curve])
@@ -227,6 +229,8 @@ def honest_at(res: pd.DataFrame, weeks: tuple[str, ...], on_time: float = TARGET
 
 def summary(res: pd.DataFrame, weeks: tuple[str, ...]) -> dict:
     r = res[res.week.isin(weeks)]
+    if r.empty:
+        return dict.fromkeys(("matched_cost", "honest_on_time", "honest_cost", "honest_at_76"), float("nan"))
     w = r.n / r.n.sum()
     return {"matched_cost": float((r.matched_cost * w).sum()),
             "honest_on_time": float((r.honest_on_time * w).sum()),
@@ -234,16 +238,18 @@ def summary(res: pd.DataFrame, weeks: tuple[str, ...]) -> dict:
             "honest_at_76": honest_at(res, weeks)}
 
 
-def report(results: dict[str, pd.DataFrame], ref: str | None = None) -> pd.DataFrame:
-    """One line per contestant: dev weeks (W4-W7) and switch weeks (W1-W3), plus the per-week matched costs."""
+def report(results: dict[str, pd.DataFrame], ref: str | None = None, main: tuple[str, ...] = DEV,
+           side: tuple[str, ...] = SWITCH) -> pd.DataFrame:
+    """One line per contestant: the main weeks (dev: W4-W7) and side weeks (switch: W1-W3), plus each week's
+    matched cost. The columns keep the dev_/switch_ names whichever weeks are passed."""
     rows = []
     for name, res in results.items():
-        d, s = summary(res, DEV), summary(res, SWITCH)
+        d, s = summary(res, main), summary(res, side)
         row = {"contestant": name, "dev_matched": d["matched_cost"], "dev_honest_on_time": d["honest_on_time"],
                "dev_honest_cost": d["honest_cost"], "dev_honest_at_76": d["honest_at_76"],
                "switch_matched": s["matched_cost"]}
         for _, r in res.iterrows():
-            if r.week != "W0":
+            if r.week in main or r.week in side:
                 row[r.week] = r.matched_cost
         rows.append(row)
     table = pd.DataFrame(rows)
