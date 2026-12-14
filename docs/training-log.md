@@ -20,7 +20,7 @@ What made the difference, with the rough saving each step gave on the dev weeks 
 2. **A model that prices every possible bid** (section 3), about 9 sats (123.9 → 115.2). For each candidate bid it estimates the chance of being on time, then picks the cheapest bid worth taking. It doesn't predict one number. Without this, the short memory doesn't help: the numpy network got the same recipe and stayed above the rule (section 18).
 3. **Queue physics** (section 4), about 3 sats (108.2 → 105.6). How full the waiting room is, turned into the chance the next bus is cheap.
 
-Caveats: after the sealed test (8 to 14 December) the next-block result is too uncertain to call: −3% on average, with a 90% range from −14% to +18% (section 17). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 19). The hand-written numpy network does not beat the rule in any form (section 18).
+Caveats: after the sealed test (8 to 14 December) the next-block result is too uncertain to call: −3% on average, with a 90% range from −14% to +18% (section 17). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 20, written at the end of the run). Against mempool.space and Bitcoin Core, see section 19. The hand-written numpy network does not beat the rule in any form (section 18).
 
 ## The rules of this run (agreed before it started)
 
