@@ -138,3 +138,12 @@ def lgb_cdf_curve(features=None, half_life_days=None, era_2023=0.0, params=None,
         return Bids("curve", B=B, F=F)
     method.__name__ = name
     return method
+
+
+def mix(*methods, name="mix"):
+    """Average the on-time chances of several curve contestants that share one grid (e.g. a fast and a slow memory)."""
+    def method(train, test, horizon):
+        parts = [m(train, test, horizon) for m in methods]
+        return Bids("curve", B=parts[0].B, F=np.mean([p.F for p in parts], axis=0))
+    method.__name__ = name
+    return method

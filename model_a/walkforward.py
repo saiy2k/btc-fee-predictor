@@ -127,7 +127,7 @@ def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023
 
 
 HONEST_LOOKBACK_DAYS = 3
-HONEST_TARGETS = (0.70, 0.73, 0.76, 0.79, 0.82)
+HONEST_TARGETS = (0.60, 0.65, 0.70, 0.73, 0.76, 0.79, 0.82)
 
 
 def _subset(b: Bids, idx: np.ndarray) -> Bids:
@@ -201,7 +201,28 @@ def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: 
         row["_honest"] = h
         row["_honest_curve"] = {t: v[sl] for t, v in honest.items()}
         pos += row["n"]
-    return pd.DataFrame(out)
+    res = pd.DataFrame(out)
+    res.attrs["stacked"] = (stacked, ts, lab, thr_all)       # for honest variants without retraining
+    return res
+
+
+def rehonest(res: pd.DataFrame, lookback_days: int, targets=HONEST_TARGETS) -> pd.DataFrame:
+    """The same bids with a different honest knob look-back: returns a copy whose honest columns are redone."""
+    stacked, ts, lab, thr_all = res.attrs["stacked"]
+    honest = {t: honest_bids(stacked, ts, lab, thr_all, t, lookback_days) for t in sorted({TARGET, *targets})}
+    res = res.copy()
+    pos, curves, on, cost = 0, [], [], []
+    for _, row in res.iterrows():
+        sl = slice(pos, pos + row["n"])
+        curves.append({t: v[sl] for t, v in honest.items()})
+        h = honest[TARGET][sl]
+        ok = np.isfinite(h)
+        o = outcome(h[ok], row["_thr"][ok]) if ok.mean() > 0.9 else {"on_time": np.nan, "cost": np.nan}
+        on.append(o["on_time"])
+        cost.append(o["cost"])
+        pos += row["n"]
+    res["_honest_curve"], res["honest_on_time"], res["honest_cost"] = curves, on, cost
+    return res
 
 
 def honest_at(res: pd.DataFrame, weeks: tuple[str, ...], on_time: float = TARGET) -> float:

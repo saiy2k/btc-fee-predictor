@@ -1,0 +1,248 @@
+{
+ "last block": {
+  "dev": {
+   "matched_cost": 117.20893847482355,
+   "honest_on_time": 0.7631378522467631,
+   "honest_cost": 116.68490355493438,
+   "honest_at_76": 116.21239385247998
+  },
+  "weeks": [
+   {
+    "week": "W0",
+    "n": 999,
+    "knob": 1.2968098355592987,
+    "matched_on_time": 0.7607607607607607,
+    "matched_cost": 178.9103661065674,
+    "honest_on_time": NaN,
+    "honest_cost": NaN
+   },
+   {
+    "week": "W1",
+    "n": 1022,
+    "knob": 1.231119090365051,
+    "matched_on_time": 0.7602739726027398,
+    "matched_cost": 206.95939367491798,
+    "honest_on_time": 0.7661448140900196,
+    "honest_cost": 210.9922788249027
+   },
+   {
+    "week": "W2",
+    "n": 1069,
+    "knob": 1.228457510669262,
+    "matched_on_time": 0.7605238540692236,
+    "matched_cost": 134.34979593903282,
+    "honest_on_time": 0.7586529466791394,
+    "honest_cost": 134.49435832159264
+   },
+   {
+    "week": "W3",
+    "n": 1070,
+    "knob": 1.2339420243553776,
+    "matched_on_time": 0.7607476635514019,
+    "matched_cost": 121.28424605641757,
+    "honest_on_time": 0.7532710280373832,
+    "honest_cost": 119.68392044390626
+   },
+   {
+    "week": "W4",
+    "n": 1075,
+    "knob": 1.0329128469558073,
+    "matched_on_time": 0.76,
+    "matched_cost": 83.12635037999115,
+    "honest_on_time": 0.7813953488372093,
+    "honest_cost": 88.16221740483608
+   },
+   {
+    "week": "W5",
+    "n": 1048,
+    "knob": 1.0081585081585085,
+    "matched_on_time": 0.7614503816793893,
+    "matched_cost": 89.05579411729606,
+    "honest_on_time": 0.7757633587786259,
+    "honest_cost": 89.74724810306975
+   },
+   {
+    "week": "W6",
+    "n": 960,
+    "knob": 1.0687711217831701,
+    "matched_on_time": 0.7604166666666666,
+    "matched_cost": 135.19827582342722,
+    "honest_on_time": 0.740625,
+    "honest_cost": 133.1614195103554
+   },
+   {
+    "week": "W7",
+    "n": 856,
+    "knob": 1.14795008912656,
+    "matched_on_time": 0.7605140186915887,
+    "matched_cost": 174.30416468273725,
+    "honest_on_time": 0.75,
+    "honest_cost": 167.00627646113247
+   }
+  ]
+ },
+ "cdf hl3 live inputs, daily": {
+  "dev": {
+   "matched_cost": 97.95738783960397,
+   "honest_on_time": 0.7438436151307439,
+   "honest_cost": 89.83073545459254,
+   "honest_at_76": 101.91203729091248
+  },
+  "weeks": [
+   {
+    "week": "W0",
+    "n": 999,
+    "knob": 3.0816984578943445,
+    "matched_on_time": 0.7607607607607607,
+    "matched_cost": 149.81971849101103,
+    "honest_on_time": NaN,
+    "honest_cost": NaN
+   },
+   {
+    "week": "W1",
+    "n": 1022,
+    "knob": 3.770436649942489,
+    "matched_on_time": 0.7602739726027398,
+    "matched_cost": 164.4682584646575,
+    "honest_on_time": 0.6966731898238747,
+    "honest_cost": 137.68820629547946
+   },
+   {
+    "week": "W2",
+    "n": 1069,
+    "knob": 2.598676866474725,
+    "matched_on_time": 0.7605238540692236,
+    "matched_cost": 112.06216921603368,
+    "honest_on_time": 0.7717492984097287,
+    "honest_cost": 121.97436634389148
+   },
+   {
+    "week": "W3",
+    "n": 1070,
+    "knob": 2.4752071385201235,
+    "matched_on_time": 0.7607476635514019,
+    "matched_cost": 99.58469152708412,
+    "honest_on_time": 0.7542056074766356,
+    "honest_cost": 97.51723671330842
+   },
+   {
+    "week": "W4",
+    "n": 1075,
+    "knob": 2.308005375149318,
+    "matched_on_time": 0.76,
+    "matched_cost": 62.684837228967446,
+    "honest_on_time": 0.761860465116279,
+    "honest_cost": 68.88754659685581
+   },
+   {
+    "week": "W5",
+    "n": 1048,
+    "knob": 3.2283846050389324,
+    "matched_on_time": 0.7604961832061069,
+    "matched_cost": 59.99464206375955,
+    "honest_on_time": 0.7270992366412213,
+    "honest_cost": 42.55411005545802
+   },
+   {
+    "week": "W6",
+    "n": 960,
+    "knob": 4.218265910792525,
+    "matched_on_time": 0.7604166666666666,
+    "matched_cost": 114.91070772475,
+    "honest_on_time": 0.7458333333333333,
+    "honest_cost": 105.86813686414582
+   },
+   {
+    "week": "W7",
+    "n": 856,
+    "knob": 4.541685701782792,
+    "matched_on_time": 0.7605140186915887,
+    "matched_cost": 169.71879250056074,
+    "honest_on_time": 0.7394859813084113,
+    "honest_cost": 156.02691079009347
+   }
+  ]
+ },
+ "cdf hl2 live inputs, daily": {
+  "dev": {
+   "matched_cost": 99.21245878187358,
+   "honest_on_time": 0.7446052297537447,
+   "honest_cost": 89.9855676550038,
+   "honest_at_76": 103.95902238076246
+  },
+  "weeks": [
+   {
+    "week": "W0",
+    "n": 999,
+    "knob": 2.8504191427063645,
+    "matched_on_time": 0.7607607607607607,
+    "matched_cost": 147.25523516428427,
+    "honest_on_time": NaN,
+    "honest_cost": NaN
+   },
+   {
+    "week": "W1",
+    "n": 1022,
+    "knob": 3.7826594268463984,
+    "matched_on_time": 0.7602739726027398,
+    "matched_cost": 167.09679283849314,
+    "honest_on_time": 0.7015655577299413,
+    "honest_cost": 141.59215895410958
+   },
+   {
+    "week": "W2",
+    "n": 1069,
+    "knob": 2.617931460312538,
+    "matched_on_time": 0.7605238540692236,
+    "matched_cost": 113.54747564089804,
+    "honest_on_time": 0.774555659494855,
+    "honest_cost": 125.92489347655753
+   },
+   {
+    "week": "W3",
+    "n": 1070,
+    "knob": 2.5283588004530255,
+    "matched_on_time": 0.7607476635514019,
+    "matched_cost": 102.15597311689719,
+    "honest_on_time": 0.7523364485981309,
+    "honest_cost": 98.03507971678505
+   },
+   {
+    "week": "W4",
+    "n": 1075,
+    "knob": 2.3437797167721985,
+    "matched_on_time": 0.76,
+    "matched_cost": 63.87359529626047,
+    "honest_on_time": 0.7665116279069767,
+    "honest_cost": 70.36780407153489
+   },
+   {
+    "week": "W5",
+    "n": 1048,
+    "knob": 3.176591266241638,
+    "matched_on_time": 0.7604961832061069,
+    "matched_cost": 59.97780385431297,
+    "honest_on_time": 0.7242366412213741,
+    "honest_cost": 41.545085962671756
+   },
+   {
+    "week": "W6",
+    "n": 960,
+    "knob": 4.2602335920766095,
+    "matched_on_time": 0.7604166666666666,
+    "matched_cost": 119.9473706414375,
+    "honest_on_time": 0.74375,
+    "honest_cost": 107.58508237822916
+   },
+   {
+    "week": "W7",
+    "n": 856,
+    "knob": 4.449042813496303,
+    "matched_on_time": 0.7605140186915887,
+    "matched_cost": 168.3733013355374,
+    "honest_on_time": 0.7429906542056075,
+    "honest_cost": 154.19022481796728
+   }
+  ]
+ }
+}

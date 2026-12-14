@@ -72,16 +72,26 @@ def from_quote(source: str, key: str) -> Callable[[Inputs], tuple[float, str]]:
     return bid
 
 
-def model_a(x: Inputs) -> tuple[float, str]:
-    if x.johoe_2h is None or x.first_seen is None:
-        raise ValueError("no johoe feed or first-seen time")
-    return model_a_adapter.model_bid(x.blocks, x.johoe_2h, x.first_seen, x.tip_height)
+def model_a(k: int) -> Callable[[Inputs], tuple[float, str]]:
+    def bid(x: Inputs) -> tuple[float, str]:
+        if x.johoe_2h is None or x.first_seen is None:
+            raise ValueError("no johoe feed or first-seen time")
+        return model_a_adapter.model_bid(x.blocks, x.johoe_2h, x.first_seen, x.tip_height, k)
+    return bid
 
 
 def last_block_margin(x: Inputs) -> tuple[float, str]:
     bid, raw = last_block(x)
-    m = model_a_adapter.rival_margin()
+    m = model_a_adapter.rival_margin(1)
     return bid * m, json.dumps({"last": json.loads(raw), "margin": m})
+
+
+def lowest_6_margin(x: Inputs) -> tuple[float, str]:
+    recent = levels(x)[-6:]
+    if len(recent) < 6:
+        raise ValueError("fewer than 6 recent blocks on record")
+    m = model_a_adapter.rival_margin(6)
+    return min(recent) * m, json.dumps({"last6": recent, "margin": m})
 
 
 ADAPTERS = [
@@ -94,12 +104,18 @@ ADAPTERS = [
     Adapter("bitcoin-core/target-2", "esplora fee-estimates", 2, from_quote("core", "2")),
     Adapter("bitcoin-core/target-6", "esplora fee-estimates", 6, from_quote("core", "6")),
 ]
-if model_a_adapter.model_version() != "missing":
+if model_a_adapter.model_version(1) != "missing":
     ADAPTERS += [
-        Adapter("model-a/cdf-h1", model_a_adapter.model_version(), 1, model_a),
+        Adapter("model-a/cdf-h1", model_a_adapter.model_version(1), 1, model_a(1)),
         # The rule Model A has to beat, with its margin set on the same days as Model A's knob.
-        Adapter("baseline/last-block-x-margin", f"{model_a_adapter.model_version()} m="
-                f"{model_a_adapter.rival_margin():.3f}", 1, last_block_margin),
+        Adapter("baseline/last-block-x-margin", f"{model_a_adapter.model_version(1)} m="
+                f"{model_a_adapter.rival_margin(1):.3f}", 1, last_block_margin),
+    ]
+if model_a_adapter.model_version(6) != "missing":
+    ADAPTERS += [
+        Adapter("model-a/cdf-h6", model_a_adapter.model_version(6), 6, model_a(6)),
+        Adapter("baseline/lowest-6-x-margin", f"{model_a_adapter.model_version(6)} m="
+                f"{model_a_adapter.rival_margin(6):.3f}", 6, lowest_6_margin),
     ]
 
 MAX_HORIZON = max(a.horizon_k for a in ADAPTERS)

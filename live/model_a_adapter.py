@@ -1,4 +1,4 @@
-"""Model A on the live board: the next-block CDF model from model_a/live_model.py.
+"""Model A on the live board: the CDF models from model_a/live_model.py (next block, and within 6).
 
 At block N it builds a live History (core.features) from the collector's block table and johoe's
 2-hour feed as fetched at bid time, computes the same inputs as training (model_a.wide.live_inputs),
@@ -19,26 +19,27 @@ import numpy as np
 from core.features import History
 from core.mempool import FEE_BUCKETS
 
-MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "model_a_h1"
+MODELS = Path(__file__).resolve().parent.parent / "models"
 
 
-@lru_cache(maxsize=1)
-def _model():
+@lru_cache(maxsize=4)
+def _model(k: int = 1):
     import lightgbm as lgb
-    meta = json.loads((MODEL_DIR / "meta.json").read_text())
-    boosters = [lgb.Booster(model_file=str(p)) for p in sorted(MODEL_DIR.glob("seed*.txt"))]
+    d = MODELS / f"model_a_h{k}"
+    meta = json.loads((d / "meta.json").read_text())
+    boosters = [lgb.Booster(model_file=str(p)) for p in sorted(d.glob("seed*.txt"))]
     return meta, boosters
 
 
-def model_version() -> str:
+def model_version(k: int = 1) -> str:
     try:
-        return _model()[0]["version"]
+        return _model(k)[0]["version"]
     except FileNotFoundError:
         return "missing"
 
 
-def rival_margin() -> float:
-    return float(_model()[0]["rival_margin"])
+def rival_margin(k: int = 1) -> float:
+    return float(_model(k)[0]["rival_margin"])
 
 
 def history_from(blocks: list[dict], johoe_rows: list, now: float) -> History:
@@ -62,10 +63,10 @@ def history_from(blocks: list[dict], johoe_rows: list, now: float) -> History:
     return History(cols, taken_at, vb.sum(axis=1), vb, now=now)
 
 
-def model_bid(blocks: list[dict], johoe_text: str, now: float, tip_height: int) -> tuple[float, str]:
+def model_bid(blocks: list[dict], johoe_text: str, now: float, tip_height: int, k: int = 1) -> tuple[float, str]:
     from model_a.live_model import chances
     from model_a.wide import live_inputs
-    meta, boosters = _model()
+    meta, boosters = _model(k)
     johoe_rows = json.loads(johoe_text)
     h = history_from(blocks, johoe_rows, now)
     row = live_inputs(h, tip_height)
