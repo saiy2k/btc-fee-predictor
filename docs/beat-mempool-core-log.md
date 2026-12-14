@@ -8,7 +8,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
 - **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models: r14w from block 980,104, r14w_hl8 (8-day half-life) from block 980,107 (sections 7 and 8). Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, from 08:40 UTC (section 9).
-- **Best so far (r14w with stage 2, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 40%, Core target 3 by 40%, `halfHourFee` by 6%, whole-number `fastestFee` by 5%, precise `fastestFee` by 1% (section 7). Two test days are not proof, and the knob setting still matters a lot: the frozen live race decides.
+- **Best so far (the live setup, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 35%, Core target 3 by 41%, `halfHourFee` by 6%, precise `fastestFee` by 14%, whole-number `fastestFee` by 19% (section 10). Two test days are not proof: the frozen live race decides.
 
 ## The rules of this run (agreed before it started)
 
