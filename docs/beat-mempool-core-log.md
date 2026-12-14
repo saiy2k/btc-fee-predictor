@@ -8,6 +8,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
 - **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models: r14w from block 980,104, r14w_hl8 (8-day half-life) from block 980,107 (sections 7 and 8). Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, from 08:40 UTC (section 9).
+- **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
 - **Best so far (the live setup, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 35%, Core target 3 by 41%, `halfHourFee` by 6%, precise `fastestFee` by 14%, whole-number `fastestFee` by 19% (section 10). Two test days are not proof: the frozen live race decides.
 
 ## The rules of this run (agreed before it started)
@@ -251,3 +252,19 @@ Not kept:
 A fixed price does well on the calm live days, but falls far behind in history's fee spikes. The gaps for the next block are within noise, so the live setting stays `opp`. The live code and the simulators both support `opp^a` now (tested to agree). If more live days confirm it on 17 December, only the settings file changes.
 
 **One minute later.** In the 11 blocks so far, mempool.space's quotes had not changed a minute later. Core's 2-block quote averaged 0.83 then 0.76 sat/vB; its 3-block quote moved both ways. The verdict reports both comparisons.
+
+### 12. A restart stopped the race; the live processes now run as login agents (10:20 UTC)
+
+The Mac restarted twice, at 10:00 and 10:05 UTC, and the collector and the retrain loop stopped with it. I restarted them at 10:09.
+
+- **Missed blocks:** 980,114 and 980,115 have no bids from anyone, the opponents included, so they count for no duel.
+- **Nothing else lost:** the bid log and every duel's running score are kept in `live/bids.sqlite`.
+
+So that a restart during the frozen race costs minutes rather than hours, both processes now run as macOS login agents (`live/launchd.sh`, installed with the user's OK).
+
+- **How:** launchd starts `live/keepalive.sh` for each at login, and again if it ever exits. `keepalive.sh` restarts the Python process, as before.
+- **Tested:**
+  - Killing the watchdog left exactly one collector, which launchd had restarted within seconds.
+  - The first block afterwards (980,116) was bid 8.2 s after it appeared, inside the earlier range of 2.5-12 s.
+- **Limit:** the agents need a logged-in user. A Mac waiting at the login screen stays stopped until someone logs in.
+- **After the verdict:** run `live/launchd.sh uninstall`.
