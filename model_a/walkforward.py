@@ -114,29 +114,74 @@ def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023
         yield name, train, test
 
 
+HONEST_LOOKBACK_DAYS = 3
+
+
+def _subset(b: Bids, idx: np.ndarray) -> Bids:
+    if b.kind == "margin":
+        return Bids("margin", base=b.base[idx])
+    return Bids("curve", B=b.B[idx], F=b.F[idx])
+
+
+def _stack(parts: list[Bids]) -> Bids:
+    if parts[0].kind == "margin":
+        return Bids("margin", base=np.concatenate([p.base for p in parts]))
+    return Bids("curve", B=np.concatenate([p.B for p in parts]), F=np.concatenate([p.F for p in parts]))
+
+
+def honest_bids(bids: Bids, ts: np.ndarray, label_ts: np.ndarray, thr: np.ndarray, target: float = TARGET,
+                lookback_days: int = HONEST_LOOKBACK_DAYS) -> np.ndarray:
+    """Bids with the knob re-set at the start of every UTC day from the last few days whose outcomes are known
+    by then, as a live bidder would do it. NaN on days without enough history."""
+    out = np.full(len(ts), np.nan)
+    day = ts // DAY
+    for d in np.unique(day):
+        start = d * DAY
+        prior = np.flatnonzero((ts >= start - lookback_days * DAY) & (label_ts >= 0) & (label_ts < start))
+        if len(prior) < 100:
+            continue
+        knob = tune(_subset(bids, prior), thr[prior], target)
+        today = np.flatnonzero(day == d)
+        out[today] = _subset(bids, today).at(knob)
+    return out
+
+
 def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: tuple[str, ...] = ("2026", "2023"),
         target: float = TARGET) -> pd.DataFrame:
-    """Score one contestant on every week. Returns one row per week."""
+    """Score one contestant on every week. Returns one row per week.
+
+    matched: knob set inside the week to hit the target exactly.
+    honest:  knob re-set every day from the previous HONEST_LOOKBACK_DAYS days of known outcomes
+             (those days' bids come from the model that was current then).
+    """
     df = load_wide() if df is None else df
     y = f"thr_next{horizon}"
-    out, prev_knob = [], None
+    out, all_bids, all_ts, all_lab, all_thr = [], [], [], [], []
     for name, train, test in folds(df, horizon, eras):
         bids = method(train, test, horizon)
         thr = test[y].to_numpy()
         knob = tune(bids, thr, target)
         matched = outcome(bids.at(knob), thr)
-        row = {"week": name, "n": len(test), "knob": knob, "matched_on_time": matched["on_time"],
-               "matched_cost": matched["cost"]}
-        if prev_knob is not None and np.isfinite(prev_knob):
-            honest = outcome(bids.at(prev_knob), thr)
-            row.update(honest_on_time=honest["on_time"], honest_cost=honest["cost"])
+        out.append({"week": name, "n": len(test), "knob": knob, "matched_on_time": matched["on_time"],
+                    "matched_cost": matched["cost"], "_bid": bids.at(knob), "_thr": thr,
+                    "_ts": test.timestamp.to_numpy()})
+        all_bids.append(bids)
+        all_ts.append(test.timestamp.to_numpy())
+        all_lab.append(test[f"label_ts{horizon}"].to_numpy())
+        all_thr.append(thr)
+    honest = honest_bids(_stack(all_bids), np.concatenate(all_ts), np.concatenate(all_lab), np.concatenate(all_thr),
+                         target)
+    pos = 0
+    for row in out:
+        h = honest[pos:pos + row["n"]]
+        ok = np.isfinite(h)
+        if ok.mean() > 0.9:
+            o = outcome(h[ok], row["_thr"][ok])
+            row.update(honest_on_time=o["on_time"], honest_cost=o["cost"])
         else:
             row.update(honest_on_time=np.nan, honest_cost=np.nan)
-        row["_bid"] = bids.at(knob)
-        row["_thr"] = thr
-        row["_ts"] = test.timestamp.to_numpy()
-        out.append(row)
-        prev_knob = knob
+        row["_honest"] = h
+        pos += row["n"]
     return pd.DataFrame(out)
 
 

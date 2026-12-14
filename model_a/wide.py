@@ -36,6 +36,7 @@ import pandas as pd
 
 from core.features import FEATURE_NAMES, WINDOW, MissingInput, build_features
 from core.mempool import BLOCK_VSIZE, FEE_BUCKETS
+from core.threshold import SUB_1_ERA_START_HEIGHT
 from model_a.dataset import ERAS, HORIZONS, PROCESSED, load_history
 
 OUT = PROCESSED / "model_a_wide.parquet"
@@ -164,10 +165,51 @@ def build_era(name: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+CHEAP_ROOM = 0.85     # MvB: a block mined while less than this much pays 1 sat/vB or more comes out cheap
+PHYSICS_NAMES = [*[f"log_fill_min_{m}" for m in INFLOW_MIN], *[f"p_cheap_phys_{m}" for m in INFLOW_MIN],
+                 "p_cheap_within6_sim", "p_cheap_within24_sim"]
+
+
+def add_physics(df: pd.DataFrame, draws: int = 256, seed: int = 0) -> pd.DataFrame:
+    """Queue physics, from inputs the row already has (so no new information, only a better shape for it).
+
+    In the dev weeks a block came out cheap 88-95% of the time when less than 0.75 MvB paying 1 sat/vB
+    or more was queued as it was mined, and almost never above 0.9 MvB (docs/training-log.md). So the next
+    bus is cheap if the 1+ queue left after the tip, plus what arrives before the bus, stays under
+    CHEAP_ROOM. Buses come after an exponential wait (mean 10 minutes), which gives:
+
+    * log_fill_min_m: minutes until the 1+ queue fills CHEAP_ROOM at the last m minutes' arrival rate
+    * p_cheap_phys_m: chance the next bus comes before then, 1 - exp(-fill / 10)
+    * p_cheap_withinK_sim: a small simulation of the next K buses (each expensive bus takes 1 MvB of
+      the 1+ queue away): the chance at least one of them is cheap.
+
+    Before the sub-1 sat/vB era (2023) nothing could be cheap, so these are 0 there.
+    """
+    df = df.copy()
+    sub1 = (df["height"] >= SUB_1_ERA_START_HEIGHT).to_numpy()
+    p0 = np.expm1(df["log_pending_1"].to_numpy())
+    for m in INFLOW_MIN:
+        r = np.expm1(df[f"log_inflow_1plus_{m}"].to_numpy()) / 1000          # MvB per minute
+        fill = np.clip((CHEAP_ROOM - p0) / np.maximum(r, 1e-4), 0, 600)
+        df[f"log_fill_min_{m}"] = np.where(sub1, np.log1p(fill), 0.0)
+        df[f"p_cheap_phys_{m}"] = np.where(sub1 & (p0 < CHEAP_ROOM), 1 - np.exp(-fill / 10), 0.0)
+    r = np.expm1(df["log_inflow_1plus_60"].to_numpy()) / 1000
+    rng = np.random.default_rng(seed)
+    elapsed = np.cumsum(rng.exponential(10.0, size=(draws, 24)), axis=1)    # the same bus timings for every row
+    for k in (6, 24):
+        out = np.empty(len(df))
+        for lo in range(0, len(df), 4000):
+            p, rr = p0[lo:lo + 4000, None, None], r[lo:lo + 4000, None, None]
+            queued = p + rr * elapsed[None, :, :k] - np.arange(k)[None, None, :]
+            out[lo:lo + 4000] = (queued < CHEAP_ROOM).any(axis=2).mean(axis=1)
+        df[f"p_cheap_within{k}_sim"] = np.where(sub1, out, 0.0)
+    return df
+
+
 def load_wide(unseal: bool = False, path: Path = OUT) -> pd.DataFrame:
-    """All rows of both eras. Without unseal, 2026 rows at or after SEAL are dropped and
-    dev labels that would read a sealed block become NaN."""
-    df = pd.read_parquet(path)
+    """All rows of both eras, with the physics inputs. Without unseal, rows from each era's sealed test
+    are dropped and dev labels that would read a sealed block become NaN."""
+    df = add_physics(pd.read_parquet(path))
     if unseal:
         return df.reset_index(drop=True)
     seal = df["era"].map(SEALS)

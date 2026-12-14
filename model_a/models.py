@@ -94,7 +94,7 @@ GRID = np.exp(np.linspace(np.log(0.1), np.log(60.0), 121))   # candidate bids in
 
 
 def lgb_cdf_curve(features=None, half_life_days=None, era_2023=0.0, params=None, rounds=300, per_row=12, seed=0,
-                  grid=GRID, name="lgb cdf curve"):
+                  grid=GRID, name="lgb cdf curve", seeds=None):
     """A classifier for "is a bid of g sat/vB on time?", with g as one more input (kept monotone).
     Training pairs each row with per_row random bids around its last threshold. The curve is
     (g, chance on time) over a fixed grid of g."""
@@ -102,6 +102,12 @@ def lgb_cdf_curve(features=None, half_life_days=None, era_2023=0.0, params=None,
     params = {**DEFAULT_LGB, **(params or {})}
 
     def method(train, test, horizon):
+        if seeds:
+            parts = [one(train, test, horizon, s) for s in seeds]
+            return Bids("curve", B=parts[0].B, F=np.mean([p.F for p in parts], axis=0))
+        return one(train, test, horizon, seed)
+
+    def one(train, test, horizon, seed):
         rng = np.random.default_rng(seed)
         thr = train[f"thr_next{horizon}"].to_numpy()
         w = recency_weights(train, test, half_life_days, era_2023)

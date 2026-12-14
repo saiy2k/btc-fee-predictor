@@ -20,3 +20,89 @@ A block is a bus that leaves about every 10 minutes. Each bus has a cheapest tic
 Everybody is compared at the same reliability: 76% on time. The lazy rule "bid what the last bus cost, times a margin" sets its margin so 76% of its bids are on time, and we look at what it pays. A model wins if it pays less at the same 76%.
 
 ## Log
+
+### 1. Setup and new data (03:00 UTC)
+
+- Pulled blocks 979,274 to 980,072 (8 to 14 December) and johoe's mempool log since 9 December. 314 of 369 whole-number blocks were repaired; 55 still come back raw-only and are skipped.
+- Restarted the live collector at 08:26 IST (02:56 UTC). It logged a gap for blocks 979,480 to 980,072 and bids again from block 980,073.
+- **Transparency note:** an early exploration printout listed the weekly share of cheap blocks and the median threshold for every week up to 12 December, so it showed those two aggregate figures for the sealed test weeks. No model was scored there. All later exploration filters to before 15 November.
+
+### 2. The rolling-week scoreboard (`model_a/walkforward.py`)
+
+Instead of one practice/exam split, the scoreboard walks forward a week at a time. For each week (Sunday to Saturday, UTC) a contestant trains on every row whose answer was known before the week began, then bids through the week. The weeks that count are **W4 to W7 (18 October to 14 November)**, the two-camp regime the sealed test and the live board are in. W1 to W3 (27 September to 17 October), the switch into it, are shown alongside.
+
+Two scores per contestant:
+
+- **matched**: the contestant's one knob is set inside the week so exactly 76% of its bids are on time; the score is what those bids cost. It compares everyone at equal reliability.
+- **honest**: the knob is re-set every morning from the previous 3 days whose outcomes are known by then, as a live bidder would. The score is the on-time rate and cost it actually gets.
+
+`model_a/wide.py` builds a wider table: one row per block (no split gaps), the 22 original inputs plus 36 new ones. The sealed test rows are dropped on load unless `unseal=True`, and so is December 2023, the 2023 era's own test.
+
+Baselines, next block, dev weeks (W4 to W7, 3,939 bids):
+
+| Rule × margin | Matched cost | Honest on time | Honest cost |
+|---|---|---|---|
+| **Last block** | **117.2 sats** | 76.3% | 116.7 sats |
+| Average of last 6 | 142.8 | 75.8% | 141.8 |
+| Median of last 6 | 140.6 | 75.6% | 139.4 |
+| Lowest of last 6 | 318.6 | 74.8% | 295.4 |
+
+The last-block rule is the one to beat. Its matched cost on W6 and W7 (135 and 174 sats) sits close to the 160.3 sats of the old 1 to 14 November validation; it is a little cheaper because its margin can differ week to week.
+
+### 3. A model that prices every possible bid (rounds 1 and 2)
+
+The old models predicted one number per bus and then everyone got the same margin. The new contestant (`lgb_cdf_curve` in `model_a/models.py`) answers a different question: **"if I bid g sat/vB, what is the chance I ride the next bus?"**, for 121 values of g from 0.1 to 60. It is a LightGBM classifier with g as one more input, forced to give higher chances to higher bids.
+
+With those chances, every bus gets its own bid. The scoreboard sets one price on "being on time", λ, and each row picks the bid that is the best deal: the cheapest g where paying more would buy too little extra chance. A row where the next bus is very likely cheap bids 0.13; a row that is a coin flip pays for the 1 sat/vB seat. One λ for all rows reaches 76% at the lowest total cost.
+
+Results on the dev weeks (matched cost, next block):
+
+| Contestant | Matched cost | vs last block |
+|---|---|---|
+| Last block × margin | 117.2 | |
+| LightGBM 0.76 quantile × margin (one number per bus) | 123.9 | +5.7% |
+| LightGBM quantile curve (17 quantiles) | 115.0 | −2.0% |
+| CDF curve, all rows weighted equally | 115.2 | −1.7% |
+| **CDF curve, a row two weeks older counts half** | **107.8** | **−8.0%** |
+| CDF curve, plus 2023 rows at a tenth of the weight | 113.3 | −3.3% |
+
+Two lessons: one number per bus plus a margin cannot beat the rule, while a full price list per bus can. And recent weeks matter more than old ones (a two-week "half-life"); adding the 2023 fee spikes hurts.
+
+Where the savings come from (dev weeks):
+
+| Last bus was | Bids | Next bus cheap | Model on time, cost | Rule on time, cost |
+|---|---|---|---|---|
+| cheap (< 0.3) | 2,329 | 76% | 77.5%, 55.6 sats | 70.3%, 19.5 sats |
+| 0.3 to 1.5 | 927 | 52% | 79.4%, 125.3 sats | 83.6%, 150.6 sats |
+| 1.5 or more | 683 | 11% | 66.3%, 264.3 sats | 85.4%, 405.2 sats |
+
+After an expensive bus the rule bids "last price × 1.11", but the next bus is usually cheaper than that, so the model saves a lot there. It spends some of that saving after cheap buses, where it pays for the 1 sat/vB seat more often than the rule does.
+
+### 4. Queue physics (round 3)
+
+What makes a bus cheap? In the dev weeks, a block came out cheap 88 to 95% of the time when less than 0.75 MvB of transactions paying 1 sat/vB or more were queued as it was mined, and almost never above 0.9 MvB:
+
+| 1+ sat/vB queued when the block was mined | Blocks | Came out cheap |
+|---|---|---|
+| under 0.25 MvB | 855 | 95% |
+| 0.5 to 0.75 | 564 | 88% |
+| 0.75 to 0.9 | 278 | 67% |
+| 0.9 to 1.0 | 147 | 14% |
+| 1.25 to 1.5 | 225 | 10% |
+| over 2 | 474 | 0% |
+
+Almost every pool takes part: Foundry, AntPool, F2Pool, ViaBTC and others all mined about 60% cheap blocks. Only Ocean, Cloverpool and Binance Pool were mostly 1 sat/vB or more (20 to 25% cheap). So the next bus is cheap if the 1+ queue left after the tip, plus whatever arrives before the bus comes, stays under about 0.85 MvB.
+
+New inputs (`add_physics` in `model_a/wide.py`), built only from what the row already knows: minutes until the 1+ queue fills 0.85 MvB at the recent arrival rate, the chance the bus comes first (buses come after a random wait averaging 10 minutes), and a small simulation of the next 6 and 24 buses. On their own they rank "next bus cheap after an expensive one" with an AUC of 0.83. After a cheap bus they barely help (0.57): the queue is empty then, and it comes down to how fast new traffic arrives and how long the bus takes.
+
+| Inputs (CDF curve, two-week half-life) | Matched cost | vs last block |
+|---|---|---|
+| 22 original | 108.2 | −7.7% |
+| **22 original + physics** | **105.6** | **−9.9%** (cheaper in 100% of day-resamples) |
+| all 58 + physics | 106.8 | −8.9% |
+
+### 5. Honest knob, seeds and tuning (round 4)
+
+- **Seed noise is about ±2%.** The same model with four random seeds scored 105.6 to 109.8. Averaging three seeds gives 107.2 (−8.5%).
+- **Tuning barely matters.** Leaves 7 or 31, minimum leaf 400, 600 rounds, half-life 10 or 21 days: every variant lands between −7.7% and −9.5%. More gain has to come from information, not knobs.
+- **The model is overconfident in November.** When its λ was set to hit exactly 76%, its own predicted chance for the chosen bids was 77 to 79% in W4 and W5, but 85 to 87% in W6 and W7. Cheap buses were getting rarer (67% of buses in late October, 46% in 8 to 14 November) and a model trained mostly on earlier weeks lags. So with the honest daily knob it lands at **74.3% on time for 97.4 sats**, against the rule's 76.3% for 116.7 sats. Cheaper, but 2 points short of the target; to be fixed.
