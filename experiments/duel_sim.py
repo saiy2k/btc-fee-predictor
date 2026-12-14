@@ -1,14 +1,16 @@
-"""How often would a duel policy win a 3-day verdict? A day-block bootstrap on the live blocks.
+"""How often would a duel policy win a 3-day verdict? A block bootstrap on the live blocks.
 
 One replay of ~200 blocks is one draw: a setting can win it by luck. Here each trial strings together
-3 days drawn (with replacement) from the days the live board recorded the opponents, replays the
-policy from a fresh start through them, and checks the verdict rule: on time at least as often as the
-opponent, and cheaper. The chance of winning and the typical saving are what the knob is chosen on.
+chunks of live blocks drawn with replacement (whole UTC days by default, or shorter chunks while few
+days exist) until it spans about 3 days, replays the policy from a fresh start through them, and checks
+the verdict rule: on time at least as often as the opponent, and cheaper. The chance of winning and the
+typical saving are what the knob is chosen on.
 
 Each day's chance curves come from a model trained only on what was known before that day
-(model_a.duel.walk), as in experiments/duel_replay.py.
+(model_a.duel.walk), as in experiments/duel_replay.py. With --stage2 they are sharpened by a stage 2
+fitted on the other live days (experiments.stage2_eval.cross_stage2).
 
-    uv run python -m experiments.duel_sim [--db ...] [--recipe r14] [--trials 400]
+    uv run python -m experiments.duel_sim [--db ...] [--recipe r14] [--stage2] [--trials 300] [--chunk-hours 24]
 """
 
 from __future__ import annotations
@@ -16,6 +18,8 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import sqlite3
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -26,24 +30,31 @@ from experiments.opponents import DB, DUELS
 from model_a.duel_policy import Duel, compare, replay
 
 OUT = Path(__file__).resolve().parent / "results"
+TRIAL_TIPS = 430          # about 3 days of blocks, the frozen race
 
 
-def day_blocks(keep: pd.DataFrame, min_tips: int = 40) -> list[np.ndarray]:
-    days = [g.index.to_numpy() for _, g in keep.groupby("day")]
-    return [d for d in days if len(d) >= min_tips]
+def chunks(keep: pd.DataFrame, hours: float, min_tips: int) -> list[np.ndarray]:
+    t = keep.first_seen.to_numpy()
+    key = (t // (hours * 3600)).astype(np.int64)
+    out = [np.flatnonzero(key == v) for v in np.unique(key)]
+    return [c for c in out if len(c) >= min_tips]
 
 
-def simulate(keep, grid, F, col, k, pol: Duel, trials: int, days_per_trial: int = 3, seed: int = 0) -> dict:
+def simulate(keep, grid, F, col, k, pol: Duel, trials: int, hours: float, seed: int = 0) -> dict:
     rng = np.random.default_rng(seed)
-    blocks = day_blocks(keep)
+    blocks = chunks(keep, hours, min_tips=int(hours * 6 * 0.4))
     thr_all, opp_all = keep[f"min_next_{k}"].to_numpy(), keep[col].to_numpy()
+    tip = keep.tip_height.to_numpy()
     wins, savings, leads = [], [], []
     for _ in range(trials):
-        pick = [blocks[i] for i in rng.integers(0, len(blocks), days_per_trial)]
+        pick, n = [], 0
+        while n < TRIAL_TIPS:
+            c = blocks[rng.integers(0, len(blocks))]
+            pick.append(c)
+            n += len(c)
         idx = np.concatenate(pick)
-        # Heights must increase through the trial for the maturity rule: lay the days end to end.
-        h = np.concatenate([keep.tip_height.to_numpy()[d] - keep.tip_height.to_numpy()[d][0] + j * 10_000
-                            for j, d in enumerate(pick)])
+        # Heights must increase through the trial for the maturity rule: lay the chunks end to end.
+        h = np.concatenate([tip[c] - tip[c][0] + j * 10_000 for j, c in enumerate(pick)])
         r = replay(grid, F[idx], opp_all[idx], thr_all[idx], h, k, pol)
         c = compare(r["bid"], opp_all[idx], thr_all[idx])
         wins.append(c["wins"])
@@ -51,32 +62,52 @@ def simulate(keep, grid, F, col, k, pol: Duel, trials: int, days_per_trial: int 
         leads.append(c["lead"])
     return {"p_win": float(np.mean(wins)), "saving_mean": float(np.mean(savings)),
             "saving_p10": float(np.quantile(savings, 0.1)), "lead_mean": float(np.mean(leads)),
-            "p_behind": float(np.mean(np.array(leads) < 0)), "days": len(blocks)}
+            "p_behind": float(np.mean(np.array(leads) < 0)), "chunks": len(blocks)}
+
+
+def policies() -> list[Duel]:
+    out = []
+    for scale, k0s in (("opp", (2.0, 4.0, 8.0, 16.0)), ("one", (2.0, 4.0, 8.0, 16.0))):
+        for k0, eta, eps in itertools.product(k0s, (0.1, 0.2, 0.4), (0.0, 0.01, 0.02, 0.04)):
+            out.append(Duel(kappa0=k0, eta=eta, eps=eps, scale=scale))
+    return out
+
+
+def one_duel(args) -> dict:
+    col, k, recipe, db, use_stage2, trials, hours = args
+    keep, grid, F = aligned(k, recipe, (0,), db)
+    if use_stage2:
+        from experiments.stage2_eval import cross_stage2
+        from model_a import stage2
+        projs = stage2.snapshots(sqlite3.connect(f"file:{db}?mode=ro", uri=True))
+        F = cross_stage2(keep, grid, F, projs, k)
+    rows = [{"kappa0": p.kappa0, "eta": p.eta, "eps": p.eps, "scale": p.scale,
+             **simulate(keep, grid, F, col, k, p, trials, hours)} for p in policies()]
+    return {"opponent": col, "k": k, "recipe": recipe, "stage2": use_stage2, "rows": rows}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", type=Path, default=DB)
     ap.add_argument("--recipe", default="r14")
+    ap.add_argument("--stage2", action="store_true")
     ap.add_argument("--trials", type=int, default=300)
+    ap.add_argument("--chunk-hours", type=float, default=24)
     ap.add_argument("--duels", default=None, help="comma list of opponent columns, default all")
+    ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
-    grid_k0 = (2.0, 4.0, 8.0, 16.0)
-    policies = [Duel(kappa0=k0, eta=eta, eps=eps, scale="opp")
-                for k0, eta, eps in itertools.product(grid_k0, (0.2, 0.4, 0.8), (0.0, 0.02, 0.04))]
-    out = []
-    for col, k in DUELS:
-        if a.duels and col not in a.duels.split(","):
-            continue
-        keep, grid, F = aligned(k, a.recipe, (0,), a.db)
-        rows = [{"kappa0": p.kappa0, "eta": p.eta, "eps": p.eps,
-                 **simulate(keep, grid, F, col, k, p, a.trials)} for p in policies]
-        df = pd.DataFrame(rows).sort_values(["p_win", "saving_mean"], ascending=False)
-        print(f"\n== {col} within {k} ({rows[0]['days']} days) ==")
-        print(df.head(8).to_string(index=False, float_format="{:.3f}".format))
-        out.append({"opponent": col, "k": k, "recipe": a.recipe, "rows": rows})
+    todo = [(col, k, a.recipe, a.db, a.stage2, a.trials, a.chunk_hours) for col, k in DUELS
+            if not a.duels or col in a.duels.split(",")]
+    with ProcessPoolExecutor(a.jobs) as ex:
+        out = list(ex.map(one_duel, todo))
+    for o in out:
+        df = pd.DataFrame(o["rows"]).sort_values(["p_win", "saving_mean"], ascending=False)
+        print(f"\n== {o['opponent']} within {o['k']} ({o['rows'][0]['chunks']} chunks of {a.chunk_hours:g} h) ==")
+        with pd.option_context("display.width", 200):
+            print(df.head(10).to_string(index=False, float_format="{:.3f}".format))
     OUT.mkdir(exist_ok=True)
-    (OUT / f"duel_sim_{a.recipe}.json").write_text(json.dumps(out, indent=1))
+    tag = f"{a.recipe}{'_s2' if a.stage2 else ''}"
+    (OUT / f"duel_sim_{tag}.json").write_text(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":

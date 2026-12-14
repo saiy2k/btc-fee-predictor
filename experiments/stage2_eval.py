@@ -54,6 +54,29 @@ def walk_stage2(keep, grid, F, projs, k, C=1.0):
     return F2
 
 
+def cross_stage2(keep, grid, F, projs, k, C=1.0):
+    """F2 for every tip, each day's from a stage 2 fitted on all the *other* days (later ones too).
+
+    Not a fair test of stage 2 itself (walk_stage2 is), but it gives stage-2 curves on every live day,
+    out of sample, for choosing the duel knob (experiments/duel_sim.py), which is about the controller."""
+    F2 = F.copy()
+    thr_all = keep[f"min_next_{k}"].to_numpy()
+    per_tip = {}
+    for i in np.flatnonzero(np.isfinite(thr_all)):
+        p = projs.get(int(keep.tip_height.iat[i]))
+        if p is not None:
+            per_tip[i] = pairs(F[i], grid, p, k, thr_all[i])
+    day = keep.day.to_numpy()
+    for d in sorted(set(day)):
+        tr = [i for i in per_tip if day[i] != d]
+        if not tr:
+            continue
+        model = stage2.fit(np.vstack([per_tip[i][0] for i in tr]), np.concatenate([per_tip[i][1] for i in tr]), C=C)
+        for i in np.flatnonzero(day == d):
+            F2[i] = stage2.apply(model, F[i], grid, projs.get(int(keep.tip_height.iat[i])), k)
+    return F2
+
+
 def logloss(Fx, grid, thr, mask_F1):
     tot, n = 0.0, 0
     for i in range(len(Fx)):

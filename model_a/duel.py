@@ -28,6 +28,11 @@ DAY = 86400
 RESULTS = Path(__file__).resolve().parent.parent / "experiments" / "results"
 # The cheap camp sits at 0.12-0.2 sat/vB, so the grid is fine there (as the 14 Dec run's 6-block model).
 FINE_GRID = np.unique(np.round(np.concatenate([GRID, np.linspace(0.1, 0.2, 101)]), 9))
+# Just above whole numbers. A block full of "1 sat/vB" transactions has its cheapest seat anywhere from
+# 1.000 to about 1.03 (wallets round sizes up): 7% of blocks since height 970,000 fell between 1.0 and
+# 1.044, two neighbouring points of the fine grid, and as many sat at exactly 1.0.
+WALLS = np.array([n * (1 + d) for n in (1, 2, 3, 4, 5) for d in (0.0025, 0.005, 0.0075, 0.01, 0.015, 0.02, 0.03)])
+WALL_GRID = np.unique(np.round(np.concatenate([FINE_GRID, WALLS]), 9))
 LIVE_FEATURES = FEATURE_NAMES + [n for n in PHYSICS_NAMES if not n.endswith("_180")]
 
 # The queue at each feerate level, arrival rates and the queue projected a few minutes ahead: all
@@ -53,11 +58,14 @@ RECIPES: dict[str, dict] = {
     "r14_hl2": {**_BASE, "half_life": 2.0},
     "r14_hl8": {**_BASE, "half_life": 8.0},
     "r14_big": {**_BASE, "rounds": 600, "per_row": 24, "params": {"num_leaves": 31, "learning_rate": 0.03}},
+    # The wall grid, and 4 extra training bids per row at the walls (whole numbers and just above), so the
+    # trees can split between 1.000, 1.005 and 1.01. Chosen without looking at the labels: no bias.
+    "r14w": {**_BASE, "grid": "wall", "wall_per_row": 4},
 }
 
 
 def grid_of(recipe: dict) -> np.ndarray:
-    return FINE_GRID if recipe["grid"] == "fine" else GRID
+    return {"fine": FINE_GRID, "wall": WALL_GRID}.get(recipe["grid"], GRID)
 
 
 def known_before(df: pd.DataFrame, t: int, k: int) -> pd.DataFrame:
@@ -79,6 +87,11 @@ def train(rows: pd.DataFrame, k: int, recipe: dict, ref_ts: int, seed: int) -> l
     n_per = recipe["per_row"]
     rel = rng.uniform(-4.0, 4.0, size=(len(X), n_per))
     logg = last[:, None] + rel
+    if recipe.get("wall_per_row"):
+        pts = np.log(np.concatenate([WALLS, np.arange(1.0, 6.0)]))
+        logg = np.concatenate([logg, rng.choice(pts, size=(len(X), recipe["wall_per_row"]))], axis=1)
+        rel = logg - last[:, None]
+        n_per = logg.shape[1]
     Xa = np.column_stack([np.repeat(X, n_per, axis=0), logg.ravel(), rel.ravel()])
     ya = (np.exp(logg) >= thr[:, None]).ravel().astype(float)
     p = {"objective": "binary", "verbose": -1, "seed": seed, "num_threads": 4,

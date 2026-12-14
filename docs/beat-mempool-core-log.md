@@ -7,8 +7,8 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 *Updated as the run goes.*
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
-- **Live board:** the five duel contestants bid on every block from block 980,101 (14 December, 07:22 UTC).
-- **Best so far (replay of 8 to 10 and 14 December, about 195 blocks per duel):** beats Bitcoin Core's 2- and 3-block estimates by about 25%, and mempool.space's next-block estimate by 5 to 10%. It does not yet beat mempool.space's `halfHourFee` (section 3).
+- **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models (r14w) from block 980,104.
+- **Best so far (r14w with stage 2, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 40%, Core target 3 by 40%, `halfHourFee` by 6%, whole-number `fastestFee` by 5%, precise `fastestFee` by 1% (section 7). Two test days are not proof, and the knob setting still matters a lot: the frozen live race decides.
 
 ## The rules of this run (agreed before it started)
 
@@ -59,22 +59,24 @@ The live board has kept every quote whole since 8 December, so each estimate can
 
 Most of these blocks are from 8 to 10 December, an expensive stretch. On 14 December, a cheap stretch, they were far more reliable: Core's target 3 was on time 21 times out of 21 for only 34.7 sats, and `fastestFee` 20 out of 22. How hard a duel is depends on the stretch.
 
-### 3. First replay: three duels won, one lost (07:15 UTC)
+### 3. First replay: close against mempool.space, far cheaper than Core (07:15 UTC)
 
-The duel contestants were replayed on those same blocks. Each day was bid by a model trained only on what was known before that day began (`experiments/duel_replay.py`). One knob setting, κ starting at 4, is shown here; the sweep tried 36.
+The duel contestants were replayed on those same blocks. Each day was bid by a model trained only on what was known before that day began (`experiments/duel_replay.py`, results in `experiments/results/duel_replay_r14.json`). The sweep tried 36 knob settings. One setting is shown for every duel: κ starting at 4, η 0.3, the opponent's quote as the unit, and ε 0 or 0.02 (ε is how far ahead the knob tries to stay; the live contestants use 0.01, in between). The last column is the yardstick: the best fixed price on lateness, picked with hindsight to be on time exactly as often as the opponent.
 
-| Duel | Opponent: on time, cost | Our contestant: on time, cost | Best fixed knob, with hindsight |
-|---|---|---|---|
-| `fastestFee`, next block (195 blocks) | 149, 207.6 sats | 150, 196.0 (−6%) | 149, 195.3 (−6%) |
-| `fastestFee` whole numbers, next block | 146, 220.4 | 147, 202.7 (−8%) | 146, 185.6 (−16%) |
-| Core target 2, within 2 (194) | 175, 260.5 | 175, 198.8 (−24%) | 175, 179.2 (−31%) |
-| Core target 3, within 3 (192) | 173, 228.6 | 174, 166.1 (−27%) | 173, 159.8 (−30%) |
-| `halfHourFee`, within 3 (192) | 166, 135.1 | 166, 142.6 (+6%) | 166, 148.7 (+10%) |
+| Duel (blocks) | Opponent: on time, cost | Ours, ε 0 | Ours, ε 0.02 | Yardstick (hindsight) |
+|---|---|---|---|---|
+| `fastestFee`, next block (195) | 149, 207.6 sats | 150, 196.0 (−6%) **won** | 152, 209.6 (+1%) | 149, 195.3 (−6%) |
+| `fastestFee` whole numbers, next block (195) | 146, 220.4 | 147, 202.7 (−8%) **won** | 151, 216.5 (−2%) **won** | 146, 185.6 (−16%) |
+| Core target 2, within 2 (194) | 175, 260.5 | 172, 180.1 (−31%) | 174, 200.1 (−23%) | 175, 179.2 (−31%) |
+| Core target 3, within 3 (192) | 173, 228.6 | 168, 152.7 (−33%) | 172, 162.1 (−29%) | 173, 159.8 (−30%) |
+| `halfHourFee`, within 3 (192) | 166, 135.1 | 164, 145.5 (+8%) | 166, 155.2 (+15%) | 166, 148.7 (+10%) |
 
-- Core's estimates are slow and cautious. Our 2- and 3-block contestants match their reliability for about a quarter less.
-- `fastestFee` is close: about 6% cheaper, inside the noise of 195 blocks.
-- `halfHourFee` wins. Even the best fixed knob, picked with hindsight, pays 10% more for the same reliability. `halfHourFee` and `fastestFee` are built from mempool.space's live picture of the queue, so beating them needs a better read of the queue, not a better knob. That is the next step.
-- Using the opponent's current quote as the unit for λ did better than our own 90% bid in most settings. The quote is only used to set how much a unit of on-time chance is worth, not as a prediction of the bus.
+A duel is won only if we are on time at least as often *and* cheaper.
+
+- Core's estimates are slow and cautious. Our 2- and 3-block contestants are about 30% cheaper, but in this replay they ended 1 to 5 blocks short of Core's on-time count, so those duels count as lost. The knob has to lean further towards reliability against Core: the saving is large enough to pay for it.
+- `fastestFee` is close: about 6% cheaper at best, inside the noise of 195 blocks.
+- `halfHourFee` wins. Even the yardstick pays 10% more for the same reliability. `halfHourFee` and `fastestFee` are built from mempool.space's live picture of the queue, so beating them needs a better read of the queue, not a better knob. That is section 5.
+- Using the opponent's current quote as the unit for λ did better than our own 90% bid in most settings. The quote only sets how much a unit of on-time chance is worth. It is not a prediction of the bus.
 
 ### 4. Fewer blocks without a model bid (07:25 UTC)
 
@@ -82,3 +84,79 @@ On 8 to 10 December, 37 of 197 fresh blocks (19%) only had raw feerates on mempo
 
 - The model now only needs trustworthy figures for the blocks it reads: the last six non-empty blocks, including the tip (`core/features.py`, with its test updated). In training this adds back a few rows that were dropped for a raw block further back.
 - The collector now asks again for recent blocks still on raw feerates before the contestants bid, not after.
+
+### 5. Reading the queue: stage 2 (07:30 UTC)
+
+mempool.space keeps a live picture of the queue at the bus stop: its *projected blocks*, how the waiting transactions would fill the next few buses if they left right now. Its estimates come from that picture. Our model only saw the queue through johoe's coarse feerate buckets and the last few buses' cheapest seats. The live board has saved mempool.space's projected blocks at every block since 8 December, so they can now be learned from.
+
+What the projected blocks say, over every block since 8 December:
+
+- When the next bus is cheap, its cheapest seat is almost exactly the cheapest seat of the first projected block. The ratio is between 0.996 and 1.084 nine times out of ten, and 1.01 in the middle.
+- mempool.space's precise `fastestFee` never went below 1.0 sat/vB, and was exactly 1.0 57% of the time. When the first projected block's median is about 1, `fastestFee` is about that median plus 0.5. On a cheap stretch, when seats go for 0.15, it overpays by design.
+- `halfHourFee` is 0.5 on a cheap stretch, and 1.25 when the second projected block's median is 1.
+
+**Stage 2** is a small correction on top of the model's chance curve (`model_a/stage2.py`). It is a logistic regression: a weighted sum of a few inputs, turned into a chance. For a bid g its inputs are:
+
+- the model's own chance for g;
+- where g stands against the cheapest seat of the projected next k buses: at least 4% below it, 2% below, at it, 1%, 2%, 4%, 8% or 15% above it (one yes/no input each);
+- whether the first projected bus's cheapest seat is at least 0.9 sat/vB, the first bus's median seat, and whether g reaches that median.
+
+It is fitted on live blocks only, because the projected blocks were only saved from 8 December, and refitted every 6 hours with the model (`model_a/stage2_live.py`).
+
+**Test.** Each day was bid with a stage 2 fitted only on the days before it, so 9 and 14 December could be scored, 145 blocks (`experiments/stage2_eval.py`). Log loss scores how well the chances matched what happened: lower is better, and it punishes a confident miss hard.
+
+| Horizon | Log loss, model alone | With stage 2 |
+|---|---|---|
+| Next block | 0.372 | 0.297 |
+| Within 2 | 0.340 | 0.199 |
+| Within 3 | 0.330 | 0.163 |
+
+The saving it buys, on the yardstick (the best fixed price on lateness with hindsight, on time exactly as often as the opponent), and with the knob replayed without hindsight (κ starting at 8, η 0.3, ε 0.02):
+
+| Duel (blocks) | Opponent: on time, cost | Yardstick, model alone | Yardstick, stage 2 | Replay, stage 2 |
+|---|---|---|---|---|
+| `fastestFee` (145) | 112, 220.9 sats | −0.4% | −8.1% | 115, 229.9 (+4%) |
+| `fastestFee` whole numbers (145) | 110, 233.7 | −10.7% | −18.8% | 114, 228.4 (−2%) **won** |
+| Core target 2 (144) | 131, 294.9 | −34.4% | −40.5% | 131, 198.2 (−33%) **won** |
+| Core target 3 (142) | 128, 254.9 | −39.9% | −41.8% | 131, 156.7 (−39%) **won** |
+| `halfHourFee` (142) | 127, 148.4 | +0.7% | −0.1% | 130, 141.8 (−4%) **won** |
+
+- Stage 2 helps most where the queue picture matters most: the next block, and `halfHourFee`, which was out of reach before, is now level on the yardstick.
+- In the replay the knob overshoots: against `fastestFee` it bought 3 more on-time blocks than needed and lost on cost. Choosing the knob settings is the next job (section 7).
+- Only two test days and 145 blocks. The live board decides.
+
+**Live.** Five more contestants, `duel2/…`, are the same as `duel/…` but with stage 2. Both sets bid on every block, so the board compares them directly on the same buses.
+
+### 6. A block with one transaction no longer stops the model (07:38 UTC)
+
+Block 980,099 held one transaction beside the coinbase: a pool's own zero-fee transaction that filled the block. mempool.space only had raw feerates for it, and a block with only raw feerates is never trusted, so the model refused to bid for the six blocks that read it, and those became ties. With a single transaction there are no chains of parent and child inside the block, so its raw feerate is its effective one. Such blocks now count as trusted (`live/sources.py`, with a test). The training data already treated them that way. The collector and the retrain loop were restarted at 07:38 UTC.
+
+### 7. Bids just above 1 sat/vB: the wall grid (07:57 UTC)
+
+Many wallets pay "1 sat/vB" but round the transaction size up, so a block full of them has its cheapest seat anywhere from 1.000 to about 1.03. Since block 970,000, 779 blocks had their threshold at exactly 1.0, and 687 more between 1.0 and 1.044. The bid grid jumped straight from 1.0 to 1.044, so the model could only choose "exactly 1.0" or "4.4% more".
+
+That gap matters most in the next-block duel. When `fastestFee` said 1.0 (123 blocks on the live board), it was on time 78% of the time. A bid of 1.01 would have been on time 84.6% of the time, 8 more blocks, for 1% more cost. On-time blocks won that cheaply can then be spent elsewhere, by bidding the cheap seat (0.15-0.2) on some blocks instead of 1.0.
+
+The new recipe, **r14w**, adds grid points at 0.25%, 0.5%, 0.75%, 1%, 1.5%, 2% and 3% above each whole number up to 5. It also trains on 4 extra bids per row at those points, so the trees can tell 1.000 from 1.005 from 1.01. The extra bids are chosen without looking at the outcome, so they don't bias the chances.
+
+| Within | On time | r14 (cost, sats) | r14w | | Live yardstick | r14 | r14w |
+|---|---|---|---|---|---|---|---|
+| 1 block | 85% / 90% | 206.4 / 273.2 | 199.4 / 265.6 | | `fastestFee` / whole numbers | −5.9% / −15.8% | −5.3% / −17.8% |
+| 2 blocks | 90% / 95% | 141.0 / 231.4 | 139.1 / 233.6 | | Core target 2 | −31.2% | −36.5% |
+| 3 blocks | 90% / 95% | 91.8 / 160.6 | 89.2 / 161.6 | | Core target 3 / `halfHourFee` | −30.1% / +10.0% | −33.6% / **−3.0%** |
+
+History is 18 October to 13 December, each day bid by a model trained only on what came before. The yardstick is the live board's blocks, at the opponent's own on-time count, as in section 3.
+
+With stage 2 on top, walked forward on 9 and 14 December (145 blocks, knob as in section 5), the replay **won all five duels** for the first time:
+
+| Duel | On time, ours / theirs | Cost, ours / theirs (sats) |
+|---|---|---|
+| `fastestFee` | 115 / 112 | 218.5 / 220.9 (−1%) |
+| `fastestFee` whole numbers | 114 / 110 | 220.9 / 233.7 (−5%) |
+| Core target 2 | 131 / 131 | 178.2 / 294.9 (−40%) |
+| Core target 3 | 131 / 128 | 151.9 / 254.9 (−40%) |
+| `halfHourFee` | 129 / 127 | 139.6 / 148.4 (−6%) |
+
+The live models switched to r14w at 07:57 UTC (block 980,104 on), stage 2 refitted on top. Both live processes now run under `live/keepalive.sh`, which restarts them if they ever exit.
+
+Two things tried on stage 2 that did not help: separate weights for cheap and dear stretches, and dropping the projected median. The first made log loss worse (next block 0.323 against 0.296); the second was about the same.
