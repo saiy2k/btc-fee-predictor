@@ -1,10 +1,12 @@
-# I trained a neural network to predict Bitcoin fees. A one-line rule beat it.
+# I trained a neural network to predict Bitcoin fees. A one-line rule beat it. Then an AI agent beat the rule.
 
 *Draft. Every number here comes from the repo: [link to repo]. The figure notes in brackets are suggestions.*
 
 In December 2026 I gave myself a week to learn how AI models are actually trained, by building one on real data instead of reading about it. The project was a small neural network that predicts what fee gets a Bitcoin transaction into the next block, compared head to head with the estimators wallets use today.
 
 I got through two of the seven planned days in four days, then decided to move on to AI agents, which is what I want to learn next. Before I do, here is what happened. The short version: nothing I trained beat "pay what the last block cost, plus a little".
+
+Then, as a first taste of agents, I handed the same problem to Claude Code for eight hours. I fixed the rules up front and said I wouldn't answer questions once it started. Its model did beat the rule, on a test set opened once at the very end: 16% cheaper for the next block, and 55% cheaper for "within six blocks". The postscript covers how.
 
 ## The question, as a bus
 
@@ -69,7 +71,7 @@ Validation on 1–14 November 2026 (1,674 blocks), every bid tuned to 76% on tim
 
 [Figure: these five as a bar chart, with the rule as a line.]
 
-Nothing beat the rule, so nothing was allowed to sit the final exam.
+Nothing beat the rule, so nothing was allowed to sit the final exam. (Not yet, anyway: see the postscript.)
 
 ## Lower loss, more expensive bids
 
@@ -94,7 +96,7 @@ Separately, a collector watched Bitcoin mainnet for about 35 hours on 8–9 Dece
 | mempool.space `fastestFee` | 73% | 210.5 sats |
 | mempool.space `fastestFee`, whole numbers | 72% | 224.6 sats |
 
-mempool.space bids higher and lands more often; the lazy rule is cheaper and misses more. They sit at different points on the same trade-off. "On time" here is a proxy from observed blocks, not proof that a real transaction would have confirmed. My own model never made it onto the live board.
+mempool.space bids higher and lands more often; the lazy rule is cheaper and misses more. They sit at different points on the same trade-off. "On time" here is a proxy from observed blocks, not proof that a real transaction would have confirmed. My own network never made it onto the live board. The agent's model did, on 14 December.
 
 ## What I'd tell myself at the start
 
@@ -103,8 +105,40 @@ mempool.space bids higher and lands more often; the lazy rule is cheaper and mis
 - **Treat time as the enemy.** Every input must exist at the moment of prediction, and "the time" in your data may not mean what you think.
 - **A lower loss is not a better decision.** Score the decision itself.
 - **Validate on the most recent data.** A market can change shape in a month.
-- **A negative result is still a result.** The test set stayed sealed because nothing earned a look at it.
+- **A negative result is still a result.** The test set stayed sealed until something earned a look at it.
+
+## Postscript: eight hours with an agent
+
+On 14 December I gave the fee predictor to Claude Code for one autonomous run. Before it started I answered a list of questions, and those answers were its rules:
+
+- **Scoring:** rolling weeks. Train on everything before a week, bid through it, move on. Choose everything on the October and November weeks (the "dev weeks").
+- **The test:** keep 15 November to 8 December sealed, and open it once, at the end.
+- **Goal:** next block first, then "within 6 blocks".
+- **Tools:** libraries allowed. My numpy network stays as one contestant.
+- **Limits:** eight hours, and no questions once it starts. Commits go to a branch I'd review.
+
+It kept a log of every step ([link to docs/training-log.md]). Three changes did the work:
+
+1. **Retrain every day, and forget fast.** A row four days old counts half as much as today's. My models trained once on months of an old market. This was the biggest single gain.
+2. **Price every possible bid instead of predicting one number.** A LightGBM model estimates, for any bid, the chance it gets on the next bus. Each block then takes the cheapest bid worth taking, with one "price of being late" tuned so 76% are on time overall. When the model is sure the next bus will be cheap it bids low; when it's a coin flip it pays up.
+3. **Queue physics.** How soon the queue paying at least 1 sat/vB fills a whole block at the current arrival rate, which tells you whether the next bus can be cheap at all.
+
+| Window | Next block: rule | Next block: model | Within 6: rule | Within 6: model |
+|---|---|---|---|---|
+| Dev weeks, 18 Oct to 14 Nov | 117.2 sats | 96.7 (−18%) | 40.6 sats | 18.9 (−53%) |
+| **Sealed test, 15 Nov to 8 Dec** | **165.4 sats** | **139.3 (−16%)** | **64.0 sats** | **28.5 (−55%)** |
+| After the test, 8 to 14 Dec | 131.0 sats | 126.8 (−3%) | 59.0 sats | 39.1 (−34%) |
+
+[Figure: the sealed test, rule against model, week by week.]
+
+Some of it humbled me:
+
+- **My network still loses.** It put my 16 × 16 network on the same rolling weeks, with the same daily retraining. It stayed 5 to 9% above the rule. Given the model's job (pricing every bid), it did worse still. The win needs both the job and the tool. The agent's guess, not yet tested, is that trees can cut exactly at the prices the buses cluster on (0.12 to 0.15, and whole sat/vB), while a small network smooths those jumps over.
+- **The edge isn't permanent.** After the test, the next-block result is too close to call. On an expensive stretch from 8 to 10 December, the plain rule beat everyone: the model, mempool.space's `fastestFee` (which the model only matched), and Bitcoin Core's 6-block estimate (which the model beat by 16%).
+- **The agent checked itself.** Partway through it found a bug in its own after-test script, where some blocks were counted twice. It also sent a second agent to review its write-up. That review found no leakage, but it did catch two overclaims: a "fading edge" story built on a week that turned out to be 28 blocks long, and a "nothing is cheaper" claim its own table contradicted. Both were corrected in the log.
+
+What I take from it: the rules I wrote before the run mattered more than any model. A sealed test, one fixed scoring method, a stop time and a log made eight unsupervised hours something I can check afterwards.
 
 ## What's next
 
-The plan was for this predictor to become a tool that an AI agent calls while moving a wallet's coins before a simulated quantum deadline. I'm starting on the agent side now. The code, the data pipeline and a day-by-day log of every result are at [link to repo].
+The plan was for this predictor to become a tool that an AI agent calls while moving a wallet's coins before a simulated quantum deadline. After watching an agent work on the predictor for eight hours, I'm starting on the agent side now. The code, the data pipeline and a day-by-day log of every result are at [link to repo].

@@ -1,16 +1,36 @@
 # BTC Lab: learning ML by predicting Bitcoin fees
 
-A short learning project from 8 to 11 December 2026. I wanted to learn how models are trained by building one on real data: a small neural network that predicts the lowest fee that gets a Bitcoin transaction into the next block. The networks are written from scratch in numpy, with no ML framework, so every step of training is visible.
+A short learning project from 8 to 14 December 2026. I wanted to learn how models are trained by building one on real data: a model that predicts the lowest fee that gets a Bitcoin transaction into the next block. My own networks are written from scratch in numpy, with no ML framework, so every step of training is visible.
 
-**Status: paused.** This was meant to be the first two days of a seven-day course (fee predictor, then a fine-tuned local LLM and an agent that migrates a wallet before a simulated quantum deadline). I got through Day 0 (data) and Day 1 (training) and stopped there to move on to AI agents. [PLAN.md](PLAN.md) has the full plan and a detailed log of every result.
+**Status: paused.** This was meant to be the first two days of a seven-day course (fee predictor, then a fine-tuned local LLM and an agent that migrates a wallet before a simulated quantum deadline). I got through Day 0 (data) and Day 1 (training) by 11 December, and none of my models beat the simple rule. On 14 December I handed the fee predictor to Claude Code for one 8-hour autonomous run. I fixed the rules up front: rolling weekly scoring, a sealed test opened once at the end, and no questions once it started. [PLAN.md](PLAN.md) has the original plan and log. [docs/training-log.md](docs/training-log.md) logs every step of the 14 December run.
 
-**Headline result: none of my models beat the simple rule "bid what the last block cost, plus a small margin".** The closest one cost 7% more for the same on-time rate.
+**Headline result: on the sealed test (15 November to 8 December 2026), Model A beat the simple rules: 16% cheaper for the next block and 55% cheaper for "within 6 blocks", at the same 76% on-time rate.** It is a LightGBM model that prices every candidate bid and is retrained every day with a short memory. My hand-written numpy networks still don't beat the rule, in any form.
 
 ## Results
 
 ### The fee predictor (Model A)
 
-Each bid is scaled by a margin tuned so that it would have been on time 76% of the time. "Cost" is what a 140 vB transaction would pay. The models trained on 1 June to 31 October 2026 and are compared on 1 to 14 November 2026 (1,674 blocks).
+Every contestant is compared at the same reliability: on time 76% of the time. "Cost" is what a 140 vB transaction would pay. A bid is on time if it is at or above the next block's threshold (its 10th-percentile fee rate). For "within 6 blocks", it must be at or above the lowest threshold of the next 6.
+
+**The 14 December run: rolling weeks, then the sealed test.** Each week, and from round 6 each day, the model is trained only on what was known before it starts, then bids through it. Settings were chosen on the dev weeks, frozen, and then run once on the sealed test.
+
+| Window | Next block: rule | Next block: Model A | Within 6: rule | Within 6: Model A |
+|---|---|---|---|---|
+| Dev weeks, 18 Oct to 14 Nov (used to choose everything) | 117.2 sats | 96.7 (−18%) | 40.6 sats | 18.9 (−53%) |
+| **Sealed test, 15 Nov to 8 Dec (opened once)** | **165.4 sats** | **139.3 (−16%)** | **64.0 sats** | **28.5 (−55%)** |
+| After the test, 8 to 14 Dec | 131.0 sats | 126.8 (−3%) | 59.0 sats | 39.1 (−34%) |
+
+- **The rules:** "last block's price × margin" for the next block, and "lowest of the last 6 blocks × margin" for within 6 blocks. Each margin is tuned so the rule is on time 76% of the time. These were the strongest simple rules; "average of the last 6" did worse at both.
+- **Uncertainty:** resampling whole days, the sealed-test win holds in 97% of resamples for the next block (90% range −27.5% to −1.8%) and 100% for within 6 blocks. With the knob set each morning from the past 3 days, as a live bidder would, the sealed-test costs at exactly 76% are 140.1 against 167.7 and 30.1 against 64.0.
+- **Caveat:** after the test, the next-block result is too uncertain to call (90% range −14% to +18%). It was a short window, with an expensive stretch on 8 to 10 December.
+
+What Model A is:
+
+- **It prices every candidate bid.** A LightGBM classifier estimates, for any bid g, the chance that g is on time. Each block then takes the cheapest bid worth taking, with one price on lateness tuned to reach 76% overall. When the model is sure the next block will be cheap it bids low; when it's a coin flip it pays up.
+- **It is retrained every day with a short memory.** A row 4 days old counts half as much as today's. The fee market shifts within days, and this was the biggest single gain.
+- **Its inputs:** the 22 original inputs, plus "queue physics": how soon the queue paying at least 1 sat/vB fills a block at the current arrival rate, and so the chance the next block is cheap.
+
+**Earlier: my numpy networks (8 to 11 December).** These were trained on 1 June to 31 October 2026 and compared on 1 to 14 November 2026 (1,674 blocks). This is a fixed split, so the numbers are not comparable with the table above.
 
 | Bid | Cost per bid | Against the rule |
 |---|---|---|
@@ -20,13 +40,15 @@ Each bid is scaled by a margin tuned so that it would have been on time 76% of t
 | Two hidden layers (16 × 16), predicts the price, pinball loss | 182.8 sats | +14% |
 | Linear, predicts the price, squared-error loss | 234.3 sats | +46% |
 
-The test split (15 November to 8 December 2026) was never used to pick or tune a model. Since nothing beat the rule on validation, no model was run on it.
+Why they lost: the fee market changed under the model. From late September 2026 a cheap camp of blocks near 0.12 sat/vB appeared, and on 18 October the 0.3 to 0.9 sat/vB middle band vanished. Since then, blocks pay about 0.12 or about 1 sat/vB. A model trained on months of the old market can't follow that.
 
-Why the rule wins: the fee market changed under the model. From late September 2026 a cheap camp of blocks near 0.12 sat/vB appeared, and on 18 October the 0.3 to 0.9 sat/vB middle band vanished, so blocks now pay about 0.12 or about 1 sat/vB. On the first validation window, jumps of more than 4.5 times from one block to the next made up 2.3% of training rows and 25.7% of validation rows. Moving the validation window later did not change the outcome.
+I put the 16 × 16 network on the rolling weeks too, with the same daily retraining and short memory. It stayed above the rule: +5% retrained weekly, +9% retrained daily. With Model A's job (pricing every bid) it did worse still, +15%. So the win needs both the job and the tool. My guess, not yet tested: trees can cut exactly at the prices the blocks cluster on (about 0.12 to 0.15, and whole sat/vB), while a small network smooths those jumps out.
 
 ### Live benchmark
 
-`live/collector.py` watched mainnet from 8 December 2026 11:47 UTC to 9 December 23:18 UTC (about 35 hours, 199 blocks seen live). On each new block it froze every contestant's bid before the next block arrived, then scored the bids once later blocks existed. Next-block bids, 192 scored each:
+`live/collector.py` watches mainnet. On each new block it freezes every contestant's bid before the next block arrives, then scores the bids once later blocks exist.
+
+**8 to 9 December** (about 35 hours, 199 blocks seen live). Next-block bids, 192 scored each:
 
 | Contestant | On time | Mean cost (140 vB) |
 |---|---|---|
@@ -37,7 +59,18 @@ Why the rule wins: the fee market changed under the model. From late September 2
 
 References at longer horizons (not comparable with the table above): Bitcoin Core target 2 was on time 89% of the time within 2 blocks for 265.3 sats; mempool.space `halfHourFee` was on time 81% within 3 blocks for 136.5 sats; Core target 6 was on time 79% within 6 blocks for 124.8 sats.
 
-"On time" is a proxy: a bid counts if it is at or above the lowest threshold of the next k blocks. It cannot prove that a given transaction would have confirmed. Model A never joined the live board.
+**Model A against mempool.space and Core.** Their past bids can't be replayed, but the blocks they bid on from 8 to 10 December fall inside the after-the-test window, where Model A was also walked forward. On those blocks everyone is scored against the same threshold. Model A and the rule have their knob set, with hindsight, to each estimator's own on-time rate:
+
+| Estimator (8 to 10 December) | On time | Its cost | Model A at that rate | Simple rule at that rate |
+|---|---|---|---|---|
+| mempool.space `fastestFee`, next block (172 blocks) | 74.4% | 215.8 sats | 218.9 (+1%) | 187.7 (−13%) |
+| Bitcoin Core target 6, within 6 blocks (167 blocks) | 82.6% | 140.7 sats | 118.5 (−16%) | 95.9 (−32%) |
+
+On this expensive two-day stretch the simple rules beat everyone, Model A included. Model A matched `fastestFee` and beat Core by 16%.
+
+**From 14 December** Model A bids live next to the rules, mempool.space and Core (`model-a/cdf-h1` and `model-a/cdf-h6`). Section 20 of the training log has the summary. Over a few hours the board only sees a few dozen blocks, so it is a demonstration, not a verdict.
+
+"On time" is a proxy: a bid counts if it is at or above the lowest threshold of the next k blocks. It cannot prove that a given transaction would have confirmed.
 
 ### Save the Sats score-spread check
 
@@ -57,7 +90,9 @@ A check that the planned migration game separates good and bad strategies: 1,709
 - **Build the simple baseline first, and score it the way you will be scored.** "Copy the last block" was hard to beat, and a 5 to 11% margin on it lifted its on-time rate from 63% to 76%.
 - **Lower loss is not a cheaper bid.** The linear model's squared error on validation was 1.11 against the rule's 1.58, yet its bids cost 46% more: squared error made it hedge between the cheap and the 1 sat/vB camps, so it needed a 2.7 times margin to be on time.
 - **Most of the bugs were in the data, not the model.** Whole-number fee figures turned out to be a different measure, not a rounded one. A first threshold rule handed the hindsight oracle falsely cheap blocks in 26% of games. A quarter of live blocks carried a header time later than the moment the collector first saw them, so lining history up on header times would have leaked the future into training. Dropping rows that could not be matched selected on the answer.
-- **Regimes shift.** Validate on the most recent weeks, and expect a model trained on last month to be wrong about this one.
+- **When the market shifts, retrain often and forget fast.** One fixed split trained on months of an old market could not win. Retraining every day with a 4-day memory could.
+- **Model the decision, not a number.** Predicting one fee and adding a margin stayed near the rule. Estimating the on-time chance of every possible bid, then picking the cheapest worth taking, is what won.
+- **Seal the test and open it once.** The 14 December run chose everything on the dev weeks, froze it, then ran the sealed weeks once. An independent review afterwards still caught two overclaims in the write-up.
 
 [docs/blog-draft.md](docs/blog-draft.md) tells the story at more length.
 
@@ -67,13 +102,14 @@ A check that the planned migration game separates good and bad strategies: 1,709
 |---|---|
 | `core/` | The single definition of a block's threshold (`threshold.py`), fee percentiles from a block's transactions, mempool snapshot handling and block-arrival matching, and the 22 model inputs (`features.py`) |
 | `data/` | Scripts that pull block fee data from mempool.space and Jochen Hoenicke's minute-by-minute mempool log, repair whole-number blocks and build the Parquet tables |
-| `model_a/` | The training dataset (two eras, split by time with gaps) and the evaluation that scores bids like the live benchmark |
+| `model_a/` | The fixed-split dataset and evaluation (`dataset.py`, `evaluate.py`); the extra inputs and queue physics (`wide.py`); the rolling-week scoreboard (`walkforward.py`); the contestants (`models.py`); and the live model trainer (`live_model.py`) |
+| `experiments/` | Every round of the 14 December run, the one-look sealed test (`final_verdict.py`), the after-test checks, the knob study, the comparison with mempool.space and Core, and their saved results |
 | `learn/` | The training scripts in learning order: one knob, two knobs, 22 inputs, pinball loss, two hidden layers with hand-written backprop and Adam, and predicting the change instead of the price |
-| `live/` | The live benchmark: collector, contestants, scorer, report, and `bids.sqlite`, the full bid log |
+| `live/` | The live benchmark: collector, contestants (including Model A), scorer, report, and `bids.sqlite`, the full bid log |
 | `game/` | Save the Sats rules, fixed strategies, the hindsight oracle and the score-spread check |
-| `tests/` | 47 tests, including the leakage rule (no input may be newer than the moment of prediction) and a numerical check of backprop |
+| `tests/` | 53 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
 | `reports/`, `research_notes/` | A survey of Bitcoin post-quantum proposals, written for the migration game |
-| `PLAN.md`, `TECH_DESIGN.md` | The plan, the design and the day-by-day results |
+| `PLAN.md`, `TECH_DESIGN.md`, `docs/training-log.md` | The plan, the design, the day-by-day results, and the log of the 14 December run |
 
 `learn/pinball.py` still has its two loss functions as stubs, left as an exercise. The same loss is implemented in `learn/hidden_layers.py`.
 
@@ -99,7 +135,18 @@ uv run python -m model_a.evaluate
 uv run python -m learn.change_target
 ```
 
-Those commands cover June to December 2026, which is all the `learn/` scripts use. Stopping at the same end block and date keeps the numbers comparable with the ones above. The other periods, with the same three steps for each:
+Those commands cover June to December 2026, which is all the `learn/` scripts use. Stopping at the same end block and date keeps the numbers comparable with the ones above. The 14 December run also pulled blocks up to 980,072 and the mempool log up to 14 December. With that data in place:
+
+```bash
+uv run python -m model_a.wide
+uv run python -m experiments.h1_round10
+uv run python -m model_a.live_model --k 1
+uv run python -m model_a.live_model --k 6
+```
+
+These build the wide table with the extra inputs, score a round on the rolling weeks, and train the live next-block and 6-block models that the collector loads. `experiments/final_verdict.py` re-opens the sealed test and refuses to run without a flag that says so.
+
+The other periods, with the same three data steps for each:
 
 | Period | Blocks | Mempool log |
 |---|---|---|
