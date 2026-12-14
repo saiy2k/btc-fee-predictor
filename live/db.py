@@ -26,7 +26,7 @@ create table if not exists blocks (
     is_full       integer,
     fee_min real, fee_p10 real, fee_p25 real, fee_p50 real, fee_p75 real, fee_p90 real,
     threshold     real,             -- core.threshold.threshold()
-    fee_source    text,             -- api, summary-effective or summary-raw (see sources.block_stats)
+    fee_source    text,             -- api, summary-effective or summary-raw (see sources.block_stats); never 'rebuilt'
     api_fee_range text              -- mempool.space's own feeRange, kept for audit
 );
 create table if not exists stale_blocks (
@@ -62,6 +62,15 @@ create table if not exists scores (
 );
 create table if not exists gaps (
     noticed_at real, last_height integer, new_height integer
+);
+-- Effective fee figures rebuilt from the raw block (core/effective.py) while mempool.space still
+-- serves a block's raw feerates. Model inputs only: scores always wait for mempool.space's own figures.
+create table if not exists rebuilt_fees (
+    hash        text primary key,
+    height      integer,
+    rebuilt_at  real,
+    fee_min real, fee_p10 real, fee_p25 real, fee_p50 real, fee_p75 real, fee_p90 real,
+    threshold   real
 );
 """
 

@@ -36,7 +36,12 @@ def main() -> None:
     print(f"last block seen: {h}, {(now - fs) / 60:.0f} min ago")
     day = now - 86400
     blocks = con.execute("select count(*), sum(fee_source = 'summary-raw') from blocks where first_seen > ?", (day,)).fetchone()
-    print(f"last 24 h: {blocks[0]} blocks seen, {blocks[1] or 0} still on raw feerates")
+    try:
+        rebuilt = con.execute("select count(*) from rebuilt_fees where rebuilt_at > ?", (day,)).fetchone()[0]
+    except sqlite3.OperationalError:   # a log from before 14 Dec 2026 has no rebuilt_fees table
+        rebuilt = 0
+    print(f"last 24 h: {blocks[0]} blocks seen, {blocks[1] or 0} still on raw feerates; "
+          f"{rebuilt} rebuilt from the raw block for the models")
     rows = con.execute("""select contestant, count(*), sum(status = 'error'), sum(status = 'late'),
                                  sum(raw_response like '%fallback%')
                           from bids where bid_at > ? and contestant like '%/%' and contestant not like '%@60s'

@@ -25,8 +25,9 @@ from live.sources import Sources
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
 REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
-RAW_WAIT = 150       # seconds to wait for a fresh block's effective feerates before bidding (45 until 14 Dec 2026:
-                     # 2 of 29 blocks still had raw feerates at 52-54 s and the duel models sat out)
+RAW_WAIT = 10        # seconds to wait for mempool.space's own effective feerates on a fresh block before rebuilding
+                     # them from the raw block for the models (until 14 Dec 2026 the models sat out instead, after
+                     # waiting 45 s; their figures can take 25 minutes: docs/beat-mempool-core-log.md section 14)
 
 
 def log(msg: str) -> None:
@@ -62,6 +63,45 @@ def refresh_recent(con: sqlite3.Connection, src: Sources, tip: int, lookback: in
             log(f"  block {r['height']}: effective feerates arrived within {time.time() - r['first_seen']:.0f}s ({now['fee_source']})")
 
 
+def rebuild_recent(con: sqlite3.Connection, src: Sources, tip: int) -> None:
+    """Rebuild effective fee figures for recent blocks that mempool.space still serves raw.
+
+    They go to `rebuilt_fees` and only ever feed the models (model_blocks). Scores keep waiting
+    for mempool.space's own figures, which refresh_recent keeps asking for."""
+    rows = con.execute(
+        "select b.height, b.hash, b.weight, b.tx_count from blocks b left join rebuilt_fees r on r.hash = b.hash"
+        " where b.height > ? and b.height <= ? and b.fee_source = 'summary-raw' and b.tx_count > 1 and r.hash is null",
+        (tip - CONTEXT_BLOCKS, tip)).fetchall()
+    for r in rows:
+        try:
+            st = src.rebuilt_stats({"id": r["hash"]})
+        except Exception as e:  # the models then refuse the block, as they did before
+            log(f"  block {r['height']}: could not rebuild effective feerates: {e!r}")
+            continue
+        con.execute("insert or replace into rebuilt_fees values (?,?,?,?,?,?,?,?,?,?)",
+                    (r["hash"], r["height"], time.time(), st["fee_min"], st["fee_p10"], st["fee_p25"], st["fee_p50"],
+                     st["fee_p75"], st["fee_p90"], threshold(r["height"], r["weight"], r["tx_count"], st["fee_p10"])))
+        con.commit()
+        log(f"  block {r['height']}: effective feerates rebuilt from the raw block, p10 {st['fee_p10']:.3f}")
+
+
+def model_blocks(con: sqlite3.Connection, height: int) -> list[dict]:
+    """Block rows up to `height` for the models, oldest first.
+
+    A block mempool.space still serves raw carries its rebuilt figures instead, when there are any,
+    with fee_source 'rebuilt'. The blocks table itself is never changed, so scores are unaffected."""
+    rows = [dict(r) for r in reversed(con.execute(
+        "select * from blocks where height <= ? and height > ? order by height desc",
+        (height, height - CONTEXT_BLOCKS)).fetchall())]
+    for b in rows:
+        if b["fee_source"] == "summary-raw":
+            r = con.execute("select * from rebuilt_fees where hash = ?", (b["hash"],)).fetchone()
+            if r is not None:
+                b.update({k: r[k] for k in ("fee_min", "fee_p10", "fee_p25", "fee_p50", "fee_p75", "fee_p90", "threshold")})
+                b["fee_source"] = "rebuilt"
+    return rows
+
+
 def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
     """Record a block we did not see arrive. No first_seen, no bids."""
     if con.execute("select 1 from blocks where height = ?", (height,)).fetchone() is None:
@@ -93,6 +133,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
     # A fresh block's effective feerates can take a while to appear on mempool.space; the models need them.
     # Everyone waits together (the quotes below are fetched after), and never past the next block.
+    # If they are still missing, the models get figures rebuilt from the raw block (rebuild_recent).
     waited = 0.0
     while row["fee_source"] == "summary-raw" and row["tx_count"] > 1 and waited < RAW_WAIT:
         time.sleep(5 if waited < 45 else 15)   # gentler on mempool.space once the usual delay has passed
@@ -104,6 +145,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     if waited:
         log(f"  waited {waited:.0f}s for effective feerates: source now {row['fee_source']}")
     refresh_recent(con, src, height - 1)   # earlier blocks still on raw feerates: ask again before the models read them
+    rebuild_recent(con, src, height)       # any still raw, the tip included: rebuild their figures for the models
     scored = score_matured(con)   # bids whose window ends with this block, so duel policies see them before bidding
 
     johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))
@@ -118,8 +160,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
                          (height, CONTEXT_BLOCKS)).fetchall()
     contiguous = [r for i, r in enumerate(recent) if r["height"] == height - i]
     inputs = Inputs(height, block_hash, [r["threshold"] for r in reversed(contiguous)], quotes, snapshot,
-                    blocks=[dict(r) for r in reversed(con.execute(
-                        "select * from blocks where height <= ? and height > ? order by height desc", (height, height - 20)).fetchall())],
+                    blocks=model_blocks(con, height),
                     johoe_2h=johoe_2h, first_seen=first_seen, con=con)
 
     adapters = current()
@@ -145,8 +186,11 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     bid_delay = time.time() - first_seen
     refresh_recent(con, src, height)
     scored += score_matured(con)
+    rebuilt = con.execute("select fee_p10 from rebuilt_fees where hash = ?", (block_hash,)).fetchone() \
+        if row["fee_source"] == "summary-raw" else None
     log(f"block {height}: threshold {row['threshold']:.3f} sat/vB "
-        f"({'full' if row['is_full'] else 'not full'}, p10 {row['fee_p10']:.3f}, source {row['fee_source']}), "
+        f"({'full' if row['is_full'] else 'not full'}, p10 {row['fee_p10']:.3f}, source {row['fee_source']}"
+        f"{f', rebuilt p10 {rebuilt[0]:.3f} for the models' if rebuilt else ''}), "
         f"{len(adapters)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")
 
 
