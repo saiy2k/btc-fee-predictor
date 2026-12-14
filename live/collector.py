@@ -100,7 +100,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     if waited:
         log(f"  waited {waited:.0f}s for effective feerates: source now {row['fee_source']}")
     refresh_recent(con, src, height - 1)   # earlier blocks still on raw feerates: ask again before the models read them
-    score_matured(con)   # bids whose window ends with this block, so duel policies see them before bidding
+    scored = score_matured(con)   # bids whose window ends with this block, so duel policies see them before bidding
 
     johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))
     johoe_3 = None if johoe_2h is None else json.dumps(json.loads(johoe_2h)[-3:])
@@ -140,7 +140,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
 
     bid_delay = time.time() - first_seen
     refresh_recent(con, src, height)
-    scored = score_matured(con)
+    scored += score_matured(con)
     log(f"block {height}: threshold {row['threshold']:.3f} sat/vB "
         f"({'full' if row['is_full'] else 'not full'}, p10 {row['fee_p10']:.3f}, source {row['fee_source']}), "
         f"{len(adapters)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")

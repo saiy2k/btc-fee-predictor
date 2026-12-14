@@ -1,0 +1,101 @@
+"""Stress-test the duel knob on two months of history, against stand-in opponents.
+
+The live board has recorded mempool.space and Core for only a few days, none with a fee spike. The
+history (18 October to 13 December 2026) has spikes and regime changes but no recorded estimates. So
+here the opponents are simple causal rules: last block x m, lowest of 6 x m, median of 6 x m, with m
+set so each is on time about as often as a real opponent (`TARGETS`). The margin is fixed in advance
+over the whole stretch, so it is a little hindsight-tuned, which only makes the opponent stronger.
+
+Every 3-day window starting on a 6-hour boundary is one race (they overlap). The duel contestant is
+replayed from a fresh start through each window with each knob setting, on chance curves from the
+walked-forward model (stage 1 only: stage 2 needs mempool.space's projections, which history lacks).
+What this measures is the knob's dynamics: does it keep up through spikes and quiet spells?
+
+    uv run python -m experiments.duel_sim_hist [--recipe r14w_hl8] [--k 1,2,3]
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from experiments.scoreboard2 import END, START
+from model_a.duel import utc, walk
+from model_a.duel_policy import Duel, compare, replay
+from model_a.walkforward import Bids, tune
+from model_a.wide import load_wide
+
+OUT = Path(__file__).resolve().parent / "results"
+WINDOW = 3 * 86400
+STEP = 6 * 3600
+# On-time rates of the real opponents on the live board (run log, section 2), per horizon.
+TARGETS = {1: (0.75,), 2: (0.90,), 3: (0.83, 0.90)}
+RULES = {"last x m": "thr_last", "lowest of 6 x m": "min6", "median of 6 x m": "med6"}
+
+
+def policies() -> list[Duel]:
+    return [Duel(kappa0=k0, eta=eta, eps=eps, scale=sc)
+            for sc, k0, eta, eps in itertools.product(("opp", "one"), (2.0, 4.0, 8.0, 16.0), (0.1, 0.2, 0.4),
+                                                       (0.0, 0.01, 0.02, 0.04))]
+
+
+def one_k(args) -> list[dict]:
+    k, recipe = args
+    w = walk(k, recipe, start=START, end=END)
+    df = load_wide(unseal=True)
+    df = df[(df.era == "2026") & (df.timestamp >= utc(START)) & (df.timestamp < END)]
+    pos = {h: i for i, h in enumerate(w["height"])}
+    df = df[df.height.isin(pos) & np.isfinite(df[f"thr_next{k}"])].sort_values("height")
+    idx = np.array([pos[h] for h in df.height])
+    F, grid = w["F"][idx].astype(float), w["grid"]
+    thr, ts, h = df[f"thr_next{k}"].to_numpy(), df.timestamp.to_numpy(), df.height.to_numpy()
+    out = []
+    for target in TARGETS[k]:
+        for rule, col in RULES.items():
+            base = df[col].to_numpy()
+            m = tune(Bids("margin", base=base), thr, target)
+            opp = base * m
+            starts = np.arange(ts[0] // STEP * STEP, ts[-1] - WINDOW, STEP)
+            wins = [np.flatnonzero((ts >= s) & (ts < s + WINDOW)) for s in starts]
+            wins = [x for x in wins if len(x) > 300]
+            for pol in policies():
+                res = [compare(replay(grid, F[x], opp[x], thr[x], h[x], k, pol)["bid"], opp[x], thr[x]) for x in wins]
+                out.append({"k": k, "target": target, "rule": rule, "m": float(m), **pol.__dict__, "windows": len(wins),
+                            "p_win": float(np.mean([r["wins"] for r in res])),
+                            "p_behind": float(np.mean([r["lead"] < 0 for r in res])),
+                            "saving_mean": float(np.mean([r["saving"] for r in res])),
+                            "saving_p10": float(np.quantile([r["saving"] for r in res], 0.1)),
+                            "lead_mean": float(np.mean([r["lead"] for r in res]))})
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--recipe", default="r14w_hl8")
+    ap.add_argument("--k", default="1,2,3")
+    a = ap.parse_args()
+    ks = [int(x) for x in a.k.split(",")]
+    with ProcessPoolExecutor(len(ks)) as ex:
+        rows = [r for part in ex.map(one_k, [(k, a.recipe) for k in ks]) for r in part]
+    df = pd.DataFrame(rows)
+    key = ["kappa0", "eta", "eps", "scale"]
+    summary = df.groupby(key).agg(min_p_win=("p_win", "min"), mean_p_win=("p_win", "mean"),
+                                  mean_saving=("saving_mean", "mean"), worst_p_behind=("p_behind", "max"))
+    with pd.option_context("display.width", 200):
+        print(summary.sort_values(["mean_p_win", "mean_saving"], ascending=False).head(20).round(3).to_string())
+        for (k, target, rule), g in df.groupby(["k", "target", "rule"]):
+            best = g.sort_values(["p_win", "saving_mean"], ascending=False).iloc[0]
+            print(f"k={k} target {target} {rule:16s} m={best.m:.2f}: best {best.kappa0:g}/{best.eta:g}/{best.eps:g}/{best.scale}"
+                  f" p_win {best.p_win:.2f} saving {best.saving_mean:+.1%} ({int(best.windows)} windows)")
+    OUT.mkdir(exist_ok=True)
+    (OUT / f"duel_sim_hist_{a.recipe}.json").write_text(json.dumps(rows, indent=1))
+
+
+if __name__ == "__main__":
+    main()
