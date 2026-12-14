@@ -268,3 +268,25 @@ So that a restart during the frozen race costs minutes rather than hours, both p
   - The first block afterwards (980,116) was bid 8.2 s after it appeared, inside the earlier range of 2.5-12 s.
 - **Limit:** the agents need a logged-in user. A Mac waiting at the login screen stays stopped until someone logs in.
 - **After the verdict:** run `live/launchd.sh uninstall`.
+
+### 13. Slow fee figures: the collector now waits up to 150 s (12:25 UTC)
+
+The model needs the newest block's *effective* feerates, which mempool.space usually publishes within seconds. Three times today it took longer than the collector's 45-second wait:
+
+| Block | Waited | Raw p10 | Effective p10 (later) |
+|---|---|---|---|
+| 980,120 | 54 s | 0.136 | 0.158 |
+| 980,124 | 52 s | 0.100 | 0.158 |
+| 980,134 | 48 s | 0.144 | (still raw at 12:25) |
+
+- **What happened:** raw feerates understate the cheapest seat, so the model refused those tips. All ten duel contestants then bid their opponent's quote. Each of those blocks is a tie: no risk, but no saving. That is 3 of the 32 blocks since the duels began.
+- **Change (commit b4eca76):** the collector now waits up to 150 s. It asks every 5 s for the first 45 s, then every 15 s.
+- **Still fair:** the opponents' quotes are fetched after the wait, so everyone bids at the same moment. The wait still ends if the next block arrives; those bids are then late and unscored for everyone.
+- **New log line:** later refreshes record when a raw block's effective figures arrive, to show how long the delay really is.
+- **Deployed:** collector restarted at 12:24 UTC.
+
+The 12:20 UTC retrain was the first to include today's blocks. It ran cleanly:
+
+- **Data:** refreshed to block 980,131.
+- **Stage-1 models:** `cdf-h{1,2,3}-r14w_hl8-202612141210`, about 27,600 rows each.
+- **Stage 2:** refit on 224-227 live tips (`s2-h{k}-202612141222`).
