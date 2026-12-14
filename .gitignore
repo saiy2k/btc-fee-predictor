@@ -8,3 +8,5 @@ data/processed/
 live/collector.log
 live/bids.sqlite-shm
 live/bids.sqlite-wal
+logs/
+models/

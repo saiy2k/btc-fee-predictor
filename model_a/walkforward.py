@@ -1,0 +1,213 @@
+"""Rolling-week scoreboard: train on everything before a week, bid through that week, repeat.
+
+    uv run python -m model_a.walkforward            # baselines, next block
+    uv run python -m model_a.walkforward --k 6      # baselines, within 6 blocks
+
+From your own code:
+
+    from model_a.walkforward import run, report, margin_bids
+    res = run(my_method, horizon=1)          # my_method(train, test, horizon) -> Bids
+    report({"mine": res, ...})
+
+The weeks run Sunday to Saturday (UTC). W0 (20-26 September) is only used to
+set the knob for W1 in the "honest" column. The development score is the
+regime the sealed test and the live board are in: the two-camp weeks W4-W7
+(18 October - 14 November). W1-W3 cover the switch into it and are shown too.
+
+Two ways to score each week, both at the same on-time target (76%):
+
+* matched: each contestant's one knob (a margin, or the price it puts on an
+  on-time bid) is set inside the week so that exactly 76% of its bids are on
+  time; the score is what those bids cost. This compares contestants at equal
+  reliability, like the earlier validation tables.
+* honest: the knob is the one that would have hit 76% in the previous week,
+  as a live bidder would set it. The score is the on-time rate and cost it
+  actually gets this week.
+
+A bid is on time if it is at or above the lowest threshold of the next k
+blocks (live/scorer.py). Rows whose next k blocks were all empty have an
+infinite threshold and are misses for everyone.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+import pandas as pd
+
+from live.scorer import TX_VSIZE
+from model_a.wide import load_wide
+
+TARGET = 0.76
+DAY = 86400
+
+
+def _utc(day: str) -> int:
+    return int(dt.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=dt.UTC).timestamp())
+
+
+WEEKS = [(f"W{i}", _utc(d)) for i, d in enumerate(
+    ("2026-09-20", "2026-09-27", "2026-10-04", "2026-10-11", "2026-10-18", "2026-10-25", "2026-11-01", "2026-11-08"))]
+DEV = ("W4", "W5", "W6", "W7")
+SWITCH = ("W1", "W2", "W3")
+
+
+@dataclass
+class Bids:
+    """One week's bids as a family with one knob.
+
+    kind "margin": bid = base * knob.
+    kind "curve":  each row offers candidate bids B[:, j] with estimated on-time chances F[:, j];
+                   with knob lam, a row bids the candidate that minimises B - lam * F
+                   (the cheapest bid once an on-time bid is worth lam sat/vB).
+    """
+    kind: str
+    base: np.ndarray | None = None
+    B: np.ndarray | None = None
+    F: np.ndarray | None = None
+    info: dict = field(default_factory=dict)
+
+    def at(self, knob: float) -> np.ndarray:
+        if self.kind == "margin":
+            return self.base * knob
+        j = np.argmin(self.B - knob * self.F, axis=1)
+        return self.B[np.arange(len(self.B)), j]
+
+
+def tune(bids: Bids, thr: np.ndarray, target: float = TARGET) -> float:
+    """Smallest knob whose bids are on time for at least `target` of the rows."""
+    if bids.kind == "margin":
+        need = np.sort(thr / bids.base)
+        k = int(np.ceil(target * len(need))) - 1
+        return float(need[k]) if np.isfinite(need[k]) else float("inf")
+    lo, hi = -12.0, 18.0                     # log of the knob
+    if (bids.at(np.exp(hi)) >= thr).mean() < target:
+        return float(np.exp(hi))
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        if (bids.at(np.exp(mid)) >= thr).mean() >= target:
+            hi = mid
+        else:
+            lo = mid
+    return float(np.exp(hi))
+
+
+def outcome(bid: np.ndarray, thr: np.ndarray) -> dict:
+    return {"n": len(bid), "on_time": float((bid >= thr).mean()), "cost": float((bid * TX_VSIZE).mean())}
+
+
+Method = Callable[[pd.DataFrame, pd.DataFrame, int], Bids]
+
+
+def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023")):
+    """(week name, train rows, test rows). Train: every row of `eras` whose label is known before the week starts."""
+    y = f"thr_next{horizon}"
+    lab = df[f"label_ts{horizon}"]
+    for name, start in WEEKS:
+        end = start + 7 * DAY
+        test = df[(df.era == "2026") & (df.timestamp >= start) & (df.timestamp < end) & df[y].notna()]
+        train = df[df.era.isin(eras) & (lab >= 0) & (lab < start) & df[y].notna()]
+        yield name, train, test
+
+
+def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: tuple[str, ...] = ("2026", "2023"),
+        target: float = TARGET) -> pd.DataFrame:
+    """Score one contestant on every week. Returns one row per week."""
+    df = load_wide() if df is None else df
+    y = f"thr_next{horizon}"
+    out, prev_knob = [], None
+    for name, train, test in folds(df, horizon, eras):
+        bids = method(train, test, horizon)
+        thr = test[y].to_numpy()
+        knob = tune(bids, thr, target)
+        matched = outcome(bids.at(knob), thr)
+        row = {"week": name, "n": len(test), "knob": knob, "matched_on_time": matched["on_time"],
+               "matched_cost": matched["cost"]}
+        if prev_knob is not None and np.isfinite(prev_knob):
+            honest = outcome(bids.at(prev_knob), thr)
+            row.update(honest_on_time=honest["on_time"], honest_cost=honest["cost"])
+        else:
+            row.update(honest_on_time=np.nan, honest_cost=np.nan)
+        row["_bid"] = bids.at(knob)
+        row["_thr"] = thr
+        row["_ts"] = test.timestamp.to_numpy()
+        out.append(row)
+        prev_knob = knob
+    return pd.DataFrame(out)
+
+
+def summary(res: pd.DataFrame, weeks: tuple[str, ...]) -> dict:
+    r = res[res.week.isin(weeks)]
+    w = r.n / r.n.sum()
+    return {"matched_cost": float((r.matched_cost * w).sum()),
+            "honest_on_time": float((r.honest_on_time * w).sum()),
+            "honest_cost": float((r.honest_cost * w).sum())}
+
+
+def report(results: dict[str, pd.DataFrame], ref: str | None = None) -> pd.DataFrame:
+    """One line per contestant: dev weeks (W4-W7) and switch weeks (W1-W3), plus the per-week matched costs."""
+    rows = []
+    for name, res in results.items():
+        d, s = summary(res, DEV), summary(res, SWITCH)
+        row = {"contestant": name, "dev_matched": d["matched_cost"], "dev_honest_on_time": d["honest_on_time"],
+               "dev_honest_cost": d["honest_cost"], "switch_matched": s["matched_cost"]}
+        for _, r in res.iterrows():
+            if r.week != "W0":
+                row[r.week] = r.matched_cost
+        rows.append(row)
+    table = pd.DataFrame(rows)
+    if ref is not None:
+        base = table.loc[table.contestant == ref, "dev_matched"].iloc[0]
+        table.insert(2, "dev_vs_ref", table.dev_matched / base - 1)
+    with pd.option_context("display.width", 200, "display.max_columns", 30, "display.float_format", "{:.3f}".format):
+        print(table.to_string(index=False))
+    return table
+
+
+def margin_bids(column: str) -> Method:
+    def method(train: pd.DataFrame, test: pd.DataFrame, horizon: int) -> Bids:
+        return Bids("margin", base=test[column].to_numpy())
+    method.__name__ = column
+    return method
+
+
+def bootstrap_vs(res_a: pd.DataFrame, res_b: pd.DataFrame, weeks: tuple[str, ...] = DEV, n: int = 2000,
+                 seed: int = 0) -> dict:
+    """Day-block bootstrap of the matched-cost difference a - b over `weeks`, knobs held at their matched values.
+    Share of resamples where a is cheaper, and the 90% interval of the relative difference."""
+    rng = np.random.default_rng(seed)
+    a = res_a[res_a.week.isin(weeks)]
+    b = res_b[res_b.week.isin(weeks)]
+    ca = np.concatenate(a._bid.tolist()) * TX_VSIZE
+    cb = np.concatenate(b._bid.tolist()) * TX_VSIZE
+    day = np.concatenate(a._ts.tolist()) // DAY
+    days = np.unique(day)
+    idx = {d: np.flatnonzero(day == d) for d in days}
+    rel = []
+    for _ in range(n):
+        pick = np.concatenate([idx[d] for d in rng.choice(days, len(days))])
+        rel.append(ca[pick].mean() / cb[pick].mean() - 1)
+    rel = np.array(rel)
+    return {"p_a_cheaper": float((rel < 0).mean()), "rel_lo": float(np.quantile(rel, 0.05)),
+            "rel_hi": float(np.quantile(rel, 0.95)), "rel_mean": float(rel.mean())}
+
+
+BASELINES = {"last block": "thr_last", "average of 6": "avg6", "median of 6": "med6", "lowest of 6": "min6"}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--k", type=int, default=1)
+    args = ap.parse_args()
+    df = load_wide()
+    results = {name: run(margin_bids(col), args.k, df) for name, col in BASELINES.items()}
+    print(f"Horizon {args.k}: cost in sats for a 140 vB transaction at {TARGET:.0%} on time")
+    report(results, ref="last block")
+
+
+if __name__ == "__main__":
+    main()

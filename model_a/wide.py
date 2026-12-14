@@ -1,0 +1,197 @@
+"""A wider training table for the rolling-week experiments (docs/training-log.md).
+
+    uv run python -m model_a.wide          # build data/processed/model_a_wide.parquet
+
+From your own code:
+
+    from model_a.wide import load_wide, EXTRA_NAMES
+    df = load_wide()                       # every 2026 row before the sealed test, both eras
+    df = load_wide(unseal=True)            # also the sealed test rows: once, at the end
+
+Differences from model_a/dataset.py:
+
+* No split boundaries and no gaps: one row per block with complete inputs, so
+  the rolling-week folds (model_a/walkforward.py) can cut anywhere. Each fold
+  purges the training rows whose labels reach into its week.
+* The 22 inputs of core.features plus EXTRA_NAMES: longer block windows (how
+  often recent blocks were cheap, the cheap camp's level, streaks), how much
+  is queued at several feerates, and how fast new transactions arrive.
+* The sealed tests (15 November 2026 onward, and December 2023) are dropped by load_wide unless
+  unseal=True. Dev rows whose labels reach a block at or after the seal get
+  NaN labels for that horizon, so no dev label leaks a test block.
+
+Every extra input reads only blocks at or below the tip and snapshots at or
+before the decision snapshot (core.mempool.decision_snapshots).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from core.features import FEATURE_NAMES, WINDOW, MissingInput, build_features
+from core.mempool import BLOCK_VSIZE, FEE_BUCKETS
+from model_a.dataset import ERAS, HORIZONS, PROCESSED, load_history
+
+OUT = PROCESSED / "model_a_wide.parquet"
+SEAL = int(dt.datetime(2026, 11, 15, tzinfo=dt.UTC).timestamp())
+SEALS = {"2026": SEAL, "2023": int(dt.datetime(2023, 12, 1, tzinfo=dt.UTC).timestamp())}   # each era's test split
+CHEAP = 0.3                     # a block under this many sat/vB is in the cheap camp
+PENDING_LEVELS = (0.1, 0.2, 0.5, 1, 1.2, 1.4, 1.7, 2, 3, 5, 10, 20, 50)
+INFLOW_MIN = (30, 60, 180)
+LONG = (36, 144, 432)
+
+EXTRA_NAMES = [
+    *[f"cheap_share_{n}" for n in (12, *LONG)],
+    "log_cheap_level_p50_144", "log_cheap_level_p90_144",
+    "log_prem_level_p50_36", "log_prem_level_p90_36",
+    "tip_cheap", "streak_same_camp", "log_min_since_cheap",
+    "log_q10_36_rel", "log_q50_36_rel", "log_q90_36_rel", "log_max_12_rel", "log_min_12_rel",
+    *[f"log_pending_{lv}" for lv in PENDING_LEVELS],
+    *[f"log_inflow_1plus_{m}" for m in INFLOW_MIN],
+    *[f"log_inflow_all_{m}" for m in INFLOW_MIN],
+    "snapshot_lag_min",
+    "tip_log_thr_abs",
+]
+
+
+def _cum_at_or_above(vb: np.ndarray) -> np.ndarray:
+    """vsize at or above each bucket edge, for every snapshot: (snapshots, buckets)."""
+    return np.cumsum(vb[:, ::-1], axis=1)[:, ::-1]
+
+
+def _inflow(taken_at: np.ndarray, series: np.ndarray) -> np.ndarray:
+    """Running total of positive minute-to-minute increases: gross arrivals, ignoring the falls blocks cause."""
+    d = np.diff(series.astype(float), prepend=series[0])
+    step = np.diff(taken_at, prepend=taken_at[0])
+    d[(d < 0) | (step > 300)] = 0.0          # blocks, purges and feed gaps add nothing
+    return np.cumsum(d)
+
+
+def build_era(name: str) -> pd.DataFrame:
+    era = ERAS[name]
+    h = load_history(era.start_height, era.end_height)
+    b = h.blocks
+    cum = _cum_at_or_above(h.vsize_by_bucket)
+    lvl_idx = {lv: FEE_BUCKETS.index(lv) for lv in PENDING_LEVELS}
+    i1 = FEE_BUCKETS.index(1)
+    in_1plus = _inflow(h.taken_at, cum[:, i1])
+    in_all = _inflow(h.taken_at, h.total_vsize)
+    thr_all = b["threshold"]
+    rows = []
+    for i, height in enumerate(b["height"]):
+        height = int(height)
+        if height < era.start_height:
+            continue
+        try:
+            x = build_features(h, height)
+        except MissingInput:
+            continue
+        s = h.snapshot_index(height)
+        ts = int(b["timestamp"][i])
+        row = {"height": height, "timestamp": ts, "era": name}
+        row.update(zip(FEATURE_NAMES, x.tolist()))
+
+        lo = max(0, i - max(LONG) + 1)
+        hist = thr_all[lo:i + 1]
+        hist_ts = b["timestamp"][lo:i + 1]
+        fin = np.isfinite(hist)
+        last = math.exp(x[0])
+        for n in (12, *LONG):
+            w = hist[-n:]
+            w = w[np.isfinite(w)]
+            row[f"cheap_share_{n}"] = float(np.mean(w < CHEAP)) if len(w) else np.nan
+        w144 = hist[-144:]
+        cheap144 = w144[np.isfinite(w144) & (w144 < CHEAP)]
+        row["log_cheap_level_p50_144"] = math.log(np.quantile(cheap144, 0.5)) if len(cheap144) >= 3 else np.nan
+        row["log_cheap_level_p90_144"] = math.log(np.quantile(cheap144, 0.9)) if len(cheap144) >= 3 else np.nan
+        w36 = hist[-36:]
+        w36f = w36[np.isfinite(w36)]
+        prem36 = w36f[w36f >= CHEAP]
+        row["log_prem_level_p50_36"] = math.log(np.quantile(prem36, 0.5)) if len(prem36) >= 2 else np.nan
+        row["log_prem_level_p90_36"] = math.log(np.quantile(prem36, 0.9)) if len(prem36) >= 2 else np.nan
+        tip_cheap = last < CHEAP
+        row["tip_cheap"] = float(tip_cheap)
+        camps = (hist[fin] < CHEAP)[::-1]
+        streak = int(np.argmax(camps != tip_cheap)) if (camps != tip_cheap).any() else len(camps)
+        row["streak_same_camp"] = float(streak)
+        cheap_pos = np.flatnonzero(fin & (hist < CHEAP))
+        if len(cheap_pos):
+            mins = (ts - int(hist_ts[cheap_pos[-1]])) / 60
+            row["log_min_since_cheap"] = math.log1p(min(max(mins, 0.0), 10_000.0))
+        else:
+            row["log_min_since_cheap"] = math.log1p(10_000.0)
+        lw = np.log(w36f) - x[0]
+        row["log_q10_36_rel"], row["log_q50_36_rel"], row["log_q90_36_rel"] = np.quantile(lw, [0.1, 0.5, 0.9]).tolist()
+        w12 = hist[-12:]
+        w12 = np.log(w12[np.isfinite(w12)]) - x[0]
+        row["log_max_12_rel"], row["log_min_12_rel"] = float(w12.max()), float(w12.min())
+
+        tip_vsize = 0.0 if b["tx_count"][i] <= 1 else b["weight"][i] / 4
+        for lv, j in lvl_idx.items():
+            row[f"log_pending_{lv}"] = math.log1p(max(0.0, cum[s, j] - tip_vsize) / BLOCK_VSIZE)
+        t_s = h.taken_at[s]
+        for m in INFLOW_MIN:
+            k = int(np.searchsorted(h.taken_at, t_s - m * 60, side="left"))
+            span = max((t_s - h.taken_at[k]) / 60, 1.0)
+            row[f"log_inflow_1plus_{m}"] = math.log1p((in_1plus[s] - in_1plus[k]) / span / 1000)   # kvB per minute
+            row[f"log_inflow_all_{m}"] = math.log1p((in_all[s] - in_all[k]) / span / 1000)
+        row["snapshot_lag_min"] = (ts - t_s) / 60
+        row["tip_log_thr_abs"] = x[0]
+
+        for k in HORIZONS:
+            j = i + k
+            ok = j < len(b["height"]) and b["height"][j] == height + k and b["clean"][i + 1:j + 1].all()
+            if ok:
+                low = float(np.min(thr_all[i + 1:j + 1]))
+                row[f"thr_next{k}"] = low
+                row[f"label_ts{k}"] = int(b["timestamp"][j])
+            else:
+                row[f"thr_next{k}"] = np.nan
+                row[f"label_ts{k}"] = -1
+        thr = thr_all[i - WINDOW + 1:i + 1]
+        recent = thr[np.isfinite(thr)][-6:]
+        row["thr_last"] = float(recent[-1])
+        row["avg6"] = float(recent.mean())
+        row["min6"] = float(recent.min())
+        row["med6"] = float(np.median(recent))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def load_wide(unseal: bool = False, path: Path = OUT) -> pd.DataFrame:
+    """All rows of both eras. Without unseal, 2026 rows at or after SEAL are dropped and
+    dev labels that would read a sealed block become NaN."""
+    df = pd.read_parquet(path)
+    if unseal:
+        return df.reset_index(drop=True)
+    seal = df["era"].map(SEALS)
+    df = df[df["timestamp"] < seal].copy()
+    for k in HORIZONS:
+        bad = df[f"label_ts{k}"] >= df["era"].map(SEALS)
+        df.loc[bad, f"thr_next{k}"] = np.nan
+        df.loc[bad, f"label_ts{k}"] = -1
+    return df.reset_index(drop=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, default=OUT)
+    args = ap.parse_args()
+    parts = []
+    for name in ERAS:
+        df = build_era(name)
+        print(f"era {name}: {len(df)} rows, heights {df.height.min()}-{df.height.max()}")
+        parts.append(df)
+    df = pd.concat(parts, ignore_index=True)
+    df.to_parquet(args.out, compression="zstd")
+    print(f"{args.out.name}: {len(df)} rows, {len(df.columns)} columns")
+
+
+if __name__ == "__main__":
+    main()
