@@ -3,6 +3,8 @@
 #
 #   nohup live/keepalive.sh collector >/dev/null 2>&1 &
 #   nohup live/keepalive.sh retrain >/dev/null 2>&1 &
+#
+# Normally launchd runs both as login agents instead (live/launchd.sh), so they also survive a restart.
 cd "$(dirname "$0")/.." || exit 1
 case "$1" in
   collector) cmd="uv run python -m live.collector"; log=live/collector.log ;;
