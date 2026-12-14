@@ -224,3 +224,30 @@ Not kept:
 
 - **Extra training bids in the cheap camp** (0.12-0.25 sat/vB, recipe r14wc_hl8). Within 1.5% of r14w_hl8 at every horizon, inside seed noise.
 - **A bendier stage 2** (hinge terms of the model's logit, so it can reshape the chance curve piecewise). It was meant to fix the next-block over-confidence: bids rated 90-95% were on time 85.5% of the time. Log loss got worse at every horizon (next block 0.264 to 0.269-0.276), and so did the savings. With a few hundred live blocks, the extra weights only fit noise. The knob corrects the overall level as the race goes.
+
+### 11. Where points are won and lost; stand-ins with mempool.space's floors; a softer scale (09:50 UTC)
+
+**Where the on-time points go.** I split the replay of section 10 by what each block's cheapest seat turned out to be:
+
+- **Next block.** We lose points on blocks whose cheapest seat is exactly 1 sat/vB, right after a cheap block. There we bid about 0.2 and `fastestFee` bids 1.0. We win them back in dear stretches, where we bid a little above `fastestFee`. We also win blocks just above 1 (1.0-1.05), where the wall bids beat its 1.0.
+- **Against `halfHourFee`.** The whole saving comes from cheap stretches, where we pay about half. When fees are higher we pay a little more than it does and gain a few points.
+- **No fixable leak.** After cheap blocks the model is slightly cautious, not over-confident: it gives 0.25 sat/vB a 75% chance for the next block, and 80% of such bids were on time. On the live days, 12% of the blocks after a cheap block had their cheapest seat at 1 sat/vB or more.
+
+**Stand-ins with floors.** mempool.space never quotes `fastestFee` below 1 sat/vB, and `halfHourFee` sits at 0.5 on cheap stretches. Section 9's stand-ins had no floor, which makes them stronger than the real opponents there: they could quote 0.15. With the floors added (`experiments/duel_sim_hist.py`; each margin set again for the same on-time rate), the live setting wins:
+
+- the next block: 100% of the two-month windows, saving 26%;
+- within 3 blocks: 99% of windows, saving 42%.
+
+**A softer scale.** Today the price on lateness is κ × the opponent's quote. The new option `opp^a` makes it κ × quote^a: a = 1 is today's setting, and a = 0 is a fixed price in sat/vB.
+
+| Test (κ0 4 next block, 8 within 2-3) | `opp` (today) | `opp^0.75` | fixed price (`one`) |
+|---|---|---|---|
+| Next block, live days: races won, precise / whole-number `fastestFee` | 95% / 100% | 97% / 100% | 97% / 100% |
+| Next block, live days: saving, precise / whole-number | 9.6% / 16.1% | 10.1% / 17.9% | 11.9% / 21.2% |
+| Next block, history: windows won | 93% | 95% | 80% |
+| Within 2 blocks, history: windows won | 82% | 81% | 64% |
+| Within 3 blocks, history: windows won | 86% | 86% | 79% |
+
+A fixed price does well on the calm live days, but falls far behind in history's fee spikes. The gaps for the next block are within noise, so the live setting stays `opp`. The live code and the simulators both support `opp^a` now (tested to agree). If more live days confirm it on 17 December, only the settings file changes.
+
+**One minute later.** In the 11 blocks so far, mempool.space's quotes had not changed a minute later. Core's 2-block quote averaged 0.83 then 0.76 sat/vB; its 3-block quote moved both ways. The verdict reports both comparisons.
