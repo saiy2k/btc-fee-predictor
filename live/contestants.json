@@ -1,0 +1,80 @@
+{
+ "note": "Duel contestants (docs/beat-mempool-core-log.md). Re-read at every block by live/contestants.py.",
+ "contestants": [
+  {
+   "name": "duel/h1-vs-fastestFee",
+   "model": "cdf_h1",
+   "tag": "v1",
+   "policy": {
+    "type": "duel",
+    "opponent": "mempool.space/fastestFee",
+    "kappa0": 4.0,
+    "eta": 0.3,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797232778
+   }
+  },
+  {
+   "name": "duel/h1-vs-fastestFee-integer",
+   "model": "cdf_h1",
+   "tag": "v1",
+   "policy": {
+    "type": "duel",
+    "opponent": "mempool.space/fastestFee-integer",
+    "kappa0": 4.0,
+    "eta": 0.3,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797232778
+   }
+  },
+  {
+   "name": "duel/h2-vs-core2",
+   "model": "cdf_h2",
+   "tag": "v1",
+   "policy": {
+    "type": "duel",
+    "opponent": "bitcoin-core/target-2",
+    "kappa0": 4.0,
+    "eta": 0.3,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797232778
+   }
+  },
+  {
+   "name": "duel/h3-vs-core3",
+   "model": "cdf_h3",
+   "tag": "v1",
+   "policy": {
+    "type": "duel",
+    "opponent": "bitcoin-core/target-3",
+    "kappa0": 4.0,
+    "eta": 0.3,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797232778
+   }
+  },
+  {
+   "name": "duel/h3-vs-halfHourFee",
+   "model": "cdf_h3",
+   "tag": "v1",
+   "policy": {
+    "type": "duel",
+    "opponent": "mempool.space/halfHourFee",
+    "kappa0": 4.0,
+    "eta": 0.3,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797232778
+   }
+  }
+ ]
+}

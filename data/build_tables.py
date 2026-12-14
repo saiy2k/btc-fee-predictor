@@ -56,7 +56,9 @@ def build_blocks() -> None:
         cols["pool"].append(b["pool"])
         cols["total_fees"].append(b["total_fees"])
     OUT.mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.table(cols), OUT / "blocks.parquet", compression="zstd")
+    # Written aside, then renamed: anything reading the table meanwhile sees the old one or the new one.
+    pq.write_table(pa.table(cols), OUT / "blocks.parquet.tmp", compression="zstd")
+    (OUT / "blocks.parquet.tmp").replace(OUT / "blocks.parquet")
     print(f"blocks.parquet: {len(rows)} blocks, heights {rows[0]['height']}-{rows[-1]['height']}")
 
 
@@ -72,7 +74,7 @@ def build_mempool() -> None:
         ("vsize_by_bucket", pa.list_(pa.int64(), n)),
         ("fee_by_bucket", pa.list_(pa.int64(), n)),
     ])
-    writer = pq.ParquetWriter(OUT / "mempool_snapshots.parquet", schema, compression="zstd")
+    writer = pq.ParquetWriter(OUT / "mempool_snapshots.parquet.tmp", schema, compression="zstd")
     total = bad = 0
     last_ts = 0
 
@@ -112,6 +114,7 @@ def build_mempool() -> None:
         flush(batch)
         print(f"  {path.name}: running total {total} snapshots")
     writer.close()
+    (OUT / "mempool_snapshots.parquet.tmp").replace(OUT / "mempool_snapshots.parquet")
     print(f"mempool_snapshots.parquet: {total} snapshots, {bad} lines skipped")
 
 

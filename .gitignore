@@ -11,3 +11,5 @@ live/bids.sqlite-wal
 logs/
 models/
 experiments/results/*.pkl
+experiments/results/*.npz
+*.tmp

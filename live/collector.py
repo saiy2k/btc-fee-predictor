@@ -18,12 +18,14 @@ import time
 import traceback
 
 from core.threshold import is_full, threshold
-from live.adapters import ADAPTERS, MAX_HORIZON, Inputs
+from live.adapters import MAX_HORIZON, REQUOTES, Inputs, current
 from live.db import connect
 from live.scorer import rebuild, score_matured, unscore_from
 from live.sources import Sources
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
+REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
+RAW_WAIT = 45        # seconds to wait for a fresh block's effective feerates before bidding
 
 
 def log(msg: str) -> None:
@@ -85,6 +87,19 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
 
     store_block(con, src, block, first_seen)
     row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
+    # A fresh block's effective feerates can take a while to appear on mempool.space; the models need them.
+    # Everyone waits together (the quotes below are fetched after), and never past the next block.
+    waited = 0.0
+    while row["fee_source"] == "summary-raw" and row["tx_count"] > 1 and waited < RAW_WAIT:
+        time.sleep(5)
+        waited = time.time() - first_seen
+        if src.tip_hash() != block_hash:
+            break
+        store_block(con, src, src.block(block_hash), first_seen)
+        row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
+    if waited:
+        log(f"  waited {waited:.0f}s for effective feerates: source now {row['fee_source']}")
+    score_matured(con)   # bids whose window ends with this block, so duel policies see them before bidding
 
     johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))
     johoe_3 = None if johoe_2h is None else json.dumps(json.loads(johoe_2h)[-3:])
@@ -100,9 +115,10 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     inputs = Inputs(height, block_hash, [r["threshold"] for r in reversed(contiguous)], quotes, snapshot,
                     blocks=[dict(r) for r in reversed(con.execute(
                         "select * from blocks where height <= ? and height > ? order by height desc", (height, height - 20)).fetchall())],
-                    johoe_2h=johoe_2h, first_seen=first_seen)
+                    johoe_2h=johoe_2h, first_seen=first_seen, con=con)
 
-    for a in ADAPTERS:
+    adapters = current()
+    for a in adapters:
         try:
             feerate, raw = a.bid(inputs)
             status = "on_time"
@@ -126,7 +142,33 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     scored = score_matured(con)
     log(f"block {height}: threshold {row['threshold']:.3f} sat/vB "
         f"({'full' if row['is_full'] else 'not full'}, p10 {row['fee_p10']:.3f}, source {row['fee_source']}), "
-        f"{len(ADAPTERS)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")
+        f"{len(adapters)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")
+
+
+def requote(con: sqlite3.Connection, src: Sources, height: int, block_hash: str) -> None:
+    """Ask mempool.space and Core again about a minute after the block, before the next one arrives.
+
+    Stored as bids of their own ("...@60s") with the time they were made. If the next block turns up
+    while asking, they are marked late and never scored, like any other late bid."""
+    quotes = {"mempool_precise": safe(src.fees_precise), "mempool_recommended": safe(src.fees_recommended),
+              "core": safe(src.core_estimates)}
+    x = Inputs(height, block_hash, [], quotes, {})
+    now = time.time()
+    for a in REQUOTES:
+        try:
+            feerate, raw = a.bid(x)
+            status = "on_time"
+        except Exception as e:
+            feerate, raw, status = None, repr(e), "error"
+        con.execute(
+            "insert or ignore into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
+            " values (?,?,?,?,?,?,?,?,?)",
+            (height, block_hash, a.contestant, a.version, a.horizon_k, feerate, now, status, raw))
+    con.commit()
+    if src.tip_hash() != block_hash:
+        con.execute("update bids set status = 'late' where tip_hash = ? and contestant like '%@60s' and status = 'on_time'",
+                    (block_hash,))
+        con.commit()
 
 
 def record_interrupted(con: sqlite3.Connection) -> None:
@@ -163,18 +205,25 @@ def run(poll: float, max_blocks: int | None) -> None:
     log(f"watching from block {last_height}; first bids come with the next block")
 
     seen_blocks = 0
+    requote_due: tuple[float, int, str] | None = None
     while max_blocks is None or seen_blocks < max_blocks:
         time.sleep(poll)
         try:
             tip_hash = src.tip_hash()
             if tip_hash == last_hash:
+                if requote_due is not None and time.time() >= requote_due[0]:
+                    _, h, bh = requote_due
+                    requote_due = None
+                    requote(con, src, h, bh)
                 continue
+            requote_due = None
             first_seen = time.time()
             block = src.block(tip_hash)
             for h in range(last_height + 1, block["height"]):   # more than one block since the last poll
                 fill_block(con, src, h)
             on_new_block(con, src, block, first_seen)
             last_hash, last_height = block["id"], block["height"]
+            requote_due = (first_seen + REQUOTE_AFTER, block["height"], block["id"])
             seen_blocks += 1
         except Exception:
             log("error, will retry:\n" + traceback.format_exc())

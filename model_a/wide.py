@@ -37,11 +37,14 @@ import pandas as pd
 from core.features import FEATURE_NAMES, WINDOW, History, MissingInput, build_features
 from core.mempool import BLOCK_VSIZE, FEE_BUCKETS, fee_at_depth
 from core.threshold import SUB_1_ERA_START_HEIGHT, relay_floor
-from model_a.dataset import ERAS, HORIZONS, PROCESSED, load_history
+from model_a.dataset import ERAS, PROCESSED, load_history
 
 OUT = PROCESSED / "model_a_wide.parquet"
 SEAL = int(dt.datetime(2026, 11, 15, tzinfo=dt.UTC).timestamp())
 SEALS = {"2026": SEAL, "2023": int(dt.datetime(2023, 12, 1, tzinfo=dt.UTC).timestamp())}   # each era's test split
+# Label horizons: 1 and 6 from the 14 Dec run, 2 and 3 for the duels with Bitcoin Core and
+# mempool.space (docs/beat-mempool-core-log.md), 24 as before.
+HORIZONS = (1, 2, 3, 6, 24)
 CHEAP = 0.3                     # a block under this many sat/vB is in the cheap camp
 MID_TOP = 0.95                  # 0.3-0.95 is the middle band that vanished on 18 October 2026
 PENDING_LEVELS = (0.1, 0.2, 0.5, 1, 1.2, 1.4, 1.7, 2, 3, 5, 10, 20, 50)
@@ -283,7 +286,9 @@ def main() -> None:
         print(f"era {name}: {len(df)} rows, heights {df.height.min()}-{df.height.max()}")
         parts.append(df)
     df = pd.concat(parts, ignore_index=True)
-    df.to_parquet(args.out, compression="zstd")
+    tmp = args.out.with_name(args.out.name + ".tmp")
+    df.to_parquet(tmp, compression="zstd")
+    tmp.replace(args.out)
     print(f"{args.out.name}: {len(df)} rows, {len(df.columns)} columns")
 
 

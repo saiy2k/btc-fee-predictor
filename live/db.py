@@ -7,10 +7,12 @@ Outcomes live in `scores`, so a bid is never edited to fit a result.
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path(__file__).parent / "bids.sqlite"
+# BTC_LAB_DB points a test run of the collector at a copy, leaving the real log alone.
+DB_PATH = Path(os.environ.get("BTC_LAB_DB", Path(__file__).parent / "bids.sqlite"))
 
 SCHEMA = """
 create table if not exists blocks (
