@@ -2,6 +2,26 @@
 
 An autonomous run to make Model A, the fee predictor, beat the simple baselines. It started on 14 December 2026 at 02:52 UTC with an 8-hour cap. Every major change is logged here, newest last.
 
+## Results at a glance
+
+Cost in sats for one ordinary transaction (140 vB), with every contestant on time 76% of the time. Lower is better.
+
+| Window | Next block: best rule | Next block: Model A | Within 6 blocks: best rule | Within 6 blocks: Model A |
+|---|---|---|---|---|
+| Dev weeks, 18 Oct to 14 Nov (used to choose everything) | 117.2 | 96.7 (−18%) | 40.6 | 18.9 (−53%) |
+| **Sealed test, 15 Nov to 8 Dec (opened once, at the end)** | **165.4** | **139.3 (−16%)** | **64.0** | **28.5 (−55%)** |
+| After the test, 8 to 14 Dec (never used to choose) | 131.0 | 126.8 (−3%) | 59.0 | 39.1 (−34%) |
+
+The best rule is "last bus × margin" for the next block and "lowest of the last 6 buses × margin" for within 6 blocks. The figures use the knob set inside each window. The honest figures (knob set each morning from the past 3 days, read off at exactly 76%) tell the same story on the sealed test: 140.1 against 167.7, and 30.1 against 64.0.
+
+What made the difference, in order of size:
+
+1. **A model that prices every possible bid** (section 3). For each candidate bid it estimates the chance of being on time, then picks the cheapest bid worth taking. It doesn't predict one number.
+2. **Retraining every day with a short memory** (sections 8 and 11). The model weighs the last 4 days most. Fee camps shift within days, so a model that remembers weeks back keeps bidding for a world that has gone.
+3. **Queue physics** (section 4). How full the waiting room is, turned into the chance the next bus is cheap.
+
+Caveats: the next-block edge was close to zero from 6 to 14 December (section 17 explains why). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 18).
+
 ## The rules of this run (agreed before it started)
 
 | Question | Decision |
