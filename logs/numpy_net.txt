@@ -1,0 +1,18 @@
+  numpy net, weekly: 44s
+  numpy net, daily, 4-day half-life: 142s
+
+horizon 1, matched cost in sats at 76% on time (dev = W4-W7, 18 Oct - 14 Nov)
+       contestant  dev_matched  dev_vs_ref  dev_honest_on_time  dev_honest_cost  dev_honest_at_76  switch_matched      W1      W2      W3     W4     W5      W6      W7
+       last block      117.209       0.000               0.763          116.685           116.212         153.403 206.959 134.350 121.284 83.126 89.056 135.198 174.304
+numpy net, weekly      123.256       0.052               0.731          122.447           131.207         150.693 195.722 140.303 118.064 83.587 89.027 148.249 186.950
+
+day-block bootstrap vs last block (dev weeks)
+  numpy net, weekly                        cheaper in 0% of resamples, relative +5.2% (90% +2.1% .. +8.3%)
+
+horizon 1, matched cost in sats at 76% on time (dev = W4-W7, 18 Oct - 14 Nov)
+                       contestant  dev_matched  dev_vs_ref  dev_honest_on_time  dev_honest_cost  dev_honest_at_76  switch_matched      W1      W2      W3     W4     W5      W6      W7
+                       last block      117.209       0.000               0.763          116.685           116.212         153.403 206.959 134.350 121.284 83.126 89.056 135.198 174.304
+numpy net, daily, 4-day half-life      127.512       0.088               0.751          128.188           132.792         146.536 194.519 134.450 112.779 83.804 85.474 161.813 195.400
+
+day-block bootstrap vs last block (dev weeks)
+  numpy net, daily, 4-day half-life        cheaper in 0% of resamples, relative +8.7% (90% +2.5% .. +15.5%)

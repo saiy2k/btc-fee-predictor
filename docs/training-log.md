@@ -20,7 +20,7 @@ What made the difference, in order of size:
 2. **Retraining every day with a short memory** (sections 8 and 11). The model weighs the last 4 days most. Fee camps shift within days, so a model that remembers weeks back keeps bidding for a world that has gone.
 3. **Queue physics** (section 4). How full the waiting room is, turned into the chance the next bus is cheap.
 
-Caveats: the next-block edge was close to zero from 6 to 14 December (section 17 explains why). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 18).
+Caveats: the next-block edge was close to zero from 6 to 14 December (section 17 explains why). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 19). The hand-written numpy network does not beat the rule in any form (section 18).
 
 ## The rules of this run (agreed before it started)
 
@@ -324,3 +324,21 @@ With the live-style knob (set each morning from the past 3 days), only 362 and 2
 | Model minus rule, after a dear bus | −36.5 | −22.5 |
 
 The model saves money after a *dear* bus. It knows the cheap camp often comes back next time, so it bids lower than "last bus × margin". After a *cheap* bus it pays a little more than the rule, as insurance against a jump to the dear camp. In December, dear buses came in longer runs: after a dear bus, the next one was cheap only 24% of the time instead of 35%. The bet on a cheap bus coming back paid off less, while the insurance cost about the same. Daily retraining will follow this shift if it lasts. The model isn't broken; its main trick has less room to work.
+
+### 18. The hand-written numpy network on the scoreboard (05:35 UTC)
+
+The rules of this run kept the numpy network (`learn/`, 22 inputs → 16 → 16 → 1, written by hand with backprop and Adam) as one contestant. Until now it had only been scored on the old fixed split, so here it is on the rolling weeks (`experiments/numpy_net.py`, dev weeks only, matched cost at 76%):
+
+| Contestant | Dev weeks | vs last block × margin (117.2) |
+|---|---|---|
+| Numpy net as it was: predicts the change from the last bus, pinball loss at 76%, × margin, retrained weekly | 123.3 | +5.2% |
+| The same with Model A's recipe: 4-day half-life, retrained daily | 127.5 | +8.7% |
+| The numpy net doing Model A's job: the on-time chance of every candidate bid (weekly, 4-day half-life) | 135.1 | +15.3% |
+| Model A for comparison: the same job done by LightGBM (daily, 4-day half-life) | 96.7 | −17.6% |
+
+None of the network versions beat the rule. So two things together make Model A work, and neither works alone:
+
+- **The job**: pricing every candidate bid instead of guessing one number. The single-number network is stuck near the rule, whatever recipe it gets.
+- **The tool**: gradient-boosted trees (LightGBM). The same job in the small network does worse than the rule. My best guess at why, which I haven't tested: bus prices sit in tight camps (about 0.12 to 0.15, and exactly 1, 2, 3 ... sat/vB), and the on-time chance jumps at those exact prices. A tree can cut at "bid ≥ 0.146" exactly. A 16-unit ReLU network has to bend straight-line pieces to fit the jumps, so it smooths them out, and the cheapest on-time bid then lands a little too high. That costs most on cheap buses, where 0.146 against 0.18 is already 23% more.
+
+This is a common pattern with tables of numbers that have sharp steps: trees usually beat small networks. It doesn't mean networks can't learn this. They would need many more units and rounds, or hand-made inputs that mark the jumps.
