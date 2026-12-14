@@ -43,12 +43,14 @@ OUT = PROCESSED / "model_a_wide.parquet"
 SEAL = int(dt.datetime(2026, 11, 15, tzinfo=dt.UTC).timestamp())
 SEALS = {"2026": SEAL, "2023": int(dt.datetime(2023, 12, 1, tzinfo=dt.UTC).timestamp())}   # each era's test split
 CHEAP = 0.3                     # a block under this many sat/vB is in the cheap camp
+MID_TOP = 0.95                  # 0.3-0.95 is the middle band that vanished on 18 October 2026
 PENDING_LEVELS = (0.1, 0.2, 0.5, 1, 1.2, 1.4, 1.7, 2, 3, 5, 10, 20, 50)
 INFLOW_MIN = (30, 60, 180)
 LONG = (36, 144, 432)
 
 EXTRA_NAMES = [
     *[f"cheap_share_{n}" for n in (12, *LONG)],
+    *[f"mid_share_{n}" for n in LONG],
     "log_cheap_level_p50_144", "log_cheap_level_p90_144",
     "log_prem_level_p50_36", "log_prem_level_p90_36",
     "tip_cheap", "streak_same_camp", "log_min_since_cheap",
@@ -61,6 +63,7 @@ EXTRA_NAMES = [
     "log_inflow_2plus_60", "log_inflow_5plus_60",
 ]
 WAITS = (5, 10, 20)
+REGIME_NAMES = ["cheap_share_144", "cheap_share_432", "mid_share_144", "mid_share_432"]
 QUEUE_NAMES = [*[f"log_proj_fee_{w}m_abs" for w in WAITS], "log_inflow_2plus_60", "log_inflow_5plus_60"]
 
 
@@ -152,7 +155,8 @@ def build_era(name: str) -> pd.DataFrame:
         row.update(zip(FEATURE_NAMES, x.tolist()))
 
         lo = max(0, i - max(LONG) + 1)
-        hist = thr_all[lo:i + 1]
+        # Untrusted (whole-number) blocks are left out of the long windows, as training never trusts them.
+        hist = np.where(b["clean"][lo:i + 1], thr_all[lo:i + 1], np.nan)
         hist_ts = b["timestamp"][lo:i + 1]
         fin = np.isfinite(hist)
         last = math.exp(x[0])
@@ -160,6 +164,8 @@ def build_era(name: str) -> pd.DataFrame:
             w = hist[-n:]
             w = w[np.isfinite(w)]
             row[f"cheap_share_{n}"] = float(np.mean(w < CHEAP)) if len(w) else np.nan
+            if n in LONG:
+                row[f"mid_share_{n}"] = float(np.mean((w >= CHEAP) & (w < MID_TOP))) if len(w) else np.nan
         w144 = hist[-144:]
         cheap144 = w144[np.isfinite(w144) & (w144 < CHEAP)]
         row["log_cheap_level_p50_144"] = math.log(np.quantile(cheap144, 0.5)) if len(cheap144) >= 3 else np.nan

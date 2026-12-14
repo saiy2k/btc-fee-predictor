@@ -128,3 +128,24 @@ A separate reviewer (a fresh agent that saw only the code) checked the scoreboar
 Two notes it raised that need no fix: `CHEAP_ROOM` (0.85 MvB) was chosen from dev-week tables and then scored on the same weeks, so dev scores are slightly optimistic, and the sealed test is the guard against that. And the long block windows do not check the "clean" flag, but no dev row is affected and the live model does not use them.
 
 On the reviewer's last point: `live_model.py` trains on rows from 15 November to 11 December, which include the sealed test period, and prints model-versus-rule results for **11 to 14 December**. Those days are after the sealed test (which ends on 8 December). They are the new data pulled this morning for the live model, so the sealed test is still unread. Rows from the sealed period are used there only as training data for the live bidder, never scored.
+
+### 8. Retrain every day (round 6)
+
+A live bidder does not have to wait a week to retrain; a model takes seconds to fit. With the scoreboard retraining every morning on everything known by then (`step_days=1`), the same model got much better:
+
+| Retrained | Half-life | Matched cost | vs last block | Cheaper in |
+|---|---|---|---|---|
+| every week | 14 days | 106.9 | −8.8% | 99% of resamples |
+| **every day** | 14 days | **101.2** | **−13.7%** | 100% |
+| every day | 7 days | 100.1 | −14.6% | 100% |
+
+Most of the gain is in W4 and W5 (66 against 83 and 89 sats for the rule). Those are the weeks right after the middle band vanished on 18 October, and a daily model picks that up within a day or two instead of a week. (Run before the review fixes, so the exact figures moved slightly afterwards.)
+
+### 9. Honest cost at exactly 76%
+
+The honest score now runs each contestant's daily knob at five targets (70% to 82%) and reads its cost at exactly 76% on time off that curve (`honest_at_76`). The model's daily knob lands about 2 points short of 76% and the rule's about 0.3 points over, so the old honest columns compared different reliabilities. The rule's honest cost at exactly 76%: **116.2 sats**.
+
+### 10. Two ideas that did not work (rounds 7 and 8)
+
+- **Projected-queue inputs** (where the 1 MvB cutoff would sit 5, 10 and 20 minutes ahead, plus the arrival rate of 2+ and 5+ sat/vB traffic). They correlate better with an expensive next bus's price than the last price does (0.43 to 0.50 against 0.31), but the model scored −8.6% with them against −7.7% without, which is inside the seed noise. Left out.
+- **Regime inputs.** W7 (8 to 14 November) is the one dev week the model does not win: 175 against 174 sats. After a cheap bus the model there mostly bid about 0.36 sat/vB, inside the middle band that vanished on 18 October, while the rule bid about 0.16. In W7 only 1.8% of next blocks after a cheap bus fell between 0.15 and 0.5 sat/vB, so 0.36 was a bad deal; the model was still half-remembering early October. Giving it the share of cheap and middle-band blocks over the last 1 and 3 days did not fix W7 (−8.5% overall, noise again). It also broke the switch week W2 (204 against 110 sats), because during the switch those inputs took values the model had never seen. Left out. Forgetting faster works better than describing the past.
