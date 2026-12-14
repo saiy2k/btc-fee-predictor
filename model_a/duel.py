@@ -64,6 +64,9 @@ RECIPES: dict[str, dict] = {
     "r14w_hl6": {**_BASE, "grid": "wall", "wall_per_row": 4, "half_life": 6.0},
     "r14w_hl8": {**_BASE, "grid": "wall", "wall_per_row": 4, "half_life": 8.0},
     "r14wq": {**_BASE, "grid": "wall", "wall_per_row": 4, "features": LIVE_FEATURES + QUEUE_FEATURES},
+    # r14w_hl8 plus 4 training bids per row in the cheap camp (0.12-0.25 sat/vB), where the fine grid has
+    # 0.001 steps but uniform samples are too sparse for the trees to split between 0.149 and 0.153.
+    "r14wc_hl8": {**_BASE, "grid": "wall", "wall_per_row": 4, "cheap_per_row": 4, "half_life": 8.0},
 }
 
 
@@ -93,6 +96,11 @@ def train(rows: pd.DataFrame, k: int, recipe: dict, ref_ts: int, seed: int) -> l
     if recipe.get("wall_per_row"):
         pts = np.log(np.concatenate([WALLS, np.arange(1.0, 6.0)]))
         logg = np.concatenate([logg, rng.choice(pts, size=(len(X), recipe["wall_per_row"]))], axis=1)
+        rel = logg - last[:, None]
+        n_per = logg.shape[1]
+    if recipe.get("cheap_per_row"):
+        extra = rng.uniform(np.log(0.12), np.log(0.25), size=(len(X), recipe["cheap_per_row"]))
+        logg = np.concatenate([logg, extra], axis=1)
         rel = logg - last[:, None]
         n_per = logg.shape[1]
     Xa = np.column_stack([np.repeat(X, n_per, axis=0), logg.ravel(), rel.ravel()])

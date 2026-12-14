@@ -203,3 +203,24 @@ Both tests prefer the same η, and they agree on κ0 per horizon:
 - The history rates are lower partly because some stand-in rules are tougher than the real opponents. For example, "lowest of the last 6 × 1.09" within 3 blocks is cheap and on time 83% of the time, and no setting beat it on cost.
 
 All ten live contestants use these settings from 08:40 UTC (bid tags `v1-knob2` and `v2-knob2`). The final settings will be chosen again on 17 to 18 December, with every live day by then.
+
+### 10. Where the setup stands, and two more ideas that did not help (09:00 UTC)
+
+The live setup (r14w_hl8, stage 2, the per-horizon knob of section 9), walked forward on 9 and 14 December, 145 blocks. Each day was bid by models fitted only on earlier days, with the knob starting cold:
+
+| Duel | On time, ours / theirs | Cost, ours vs theirs |
+|---|---|---|
+| `fastestFee` | 112 / 112 | 14% cheaper |
+| `fastestFee` whole numbers | 110 / 110 | 19% cheaper |
+| Core target 2 | 131 / 131 | 35% cheaper |
+| Core target 3 | 130 / 128 | 41% cheaper |
+| `halfHourFee` | 128 / 127 | 6% cheaper |
+
+All five won, two of them by a tie on on-time count.
+
+Taken day by day, the cheap day (14 December, 21-22 blocks) is the hard one for the next-block and 2-block duels. Our contestants were 60-66% cheaper there, but one block short on time from a cold start. Over the 430-block race the knob has room to spend part of that margin on reliability. Against Core target 3 and `halfHourFee` they won outright that day.
+
+Not kept:
+
+- **Extra training bids in the cheap camp** (0.12-0.25 sat/vB, recipe r14wc_hl8). Within 1.5% of r14w_hl8 at every horizon, inside seed noise.
+- **A bendier stage 2** (hinge terms of the model's logit, so it can reshape the chance curve piecewise). It was meant to fix the next-block over-confidence: bids rated 90-95% were on time 85.5% of the time. Log loss got worse at every horizon (next block 0.264 to 0.269-0.276), and so did the savings. With a few hundred live blocks, the extra weights only fit noise. The knob corrects the overall level as the race goes.
