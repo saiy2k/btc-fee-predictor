@@ -104,7 +104,8 @@ def at_76(points):
 
 def study(res, mask_fn, label, windows=(36, 144)):
     S, ts, lab, thr = res.attrs["stacked"]
-    # only rows where the outcome knob has its 3 days of history, so every method faces the same blocks
+    # only rows where the daily outcome knob has its 3 days of history. The hourly knobs need 100 known rows in
+    # their window and can cover fewer of these rows ("covered" in the output); on the dev weeks all cover ~100%
     mask = mask_fn(res, ts) & np.isfinite(honest_bids(S, ts, lab, thr, 0.76))
     out = {}
     pts = [score(honest_bids(S, ts, lab, thr, a), thr, ts, mask) for a in ASKS]

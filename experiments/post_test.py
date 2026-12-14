@@ -5,7 +5,7 @@ retrained every day, with the honest knob set from the previous 3 days. "pre" (t
 end of the sealed data) is there only so the knob has history on the first days; it is not scored.
 
 Also checks a knob-target correction for the next-block model: asking the daily knob for 77.5%
-to get a real 76% (dev weeks landed 1.7 points short).
+to get a real 76% (dev weeks landed 1.8 points short).
 
     uv run python -m experiments.post_test
 """

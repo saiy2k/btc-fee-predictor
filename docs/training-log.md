@@ -10,17 +10,17 @@ Cost in sats for one ordinary transaction (140 vB), with every contestant on tim
 |---|---|---|---|---|
 | Dev weeks, 18 Oct to 14 Nov (used to choose everything) | 117.2 | 96.7 (−18%) | 40.6 | 18.9 (−53%) |
 | **Sealed test, 15 Nov to 8 Dec (opened once, at the end)** | **165.4** | **139.3 (−16%)** | **64.0** | **28.5 (−55%)** |
-| After the test, 8 to 14 Dec (never used to choose) | 131.0 | 126.8 (−3%) | 59.0 | 39.1 (−34%) |
+| After the test, 8 to 14 Dec (never used to choose; part of it seen once, section 17) | 131.0 | 126.8 (−3%, too uncertain to call) | 59.0 | 39.1 (−34%) |
 
 The best rule is "last bus × margin" for the next block and "lowest of the last 6 buses × margin" for within 6 blocks. The figures use the knob set inside each window. The honest figures (knob set each morning from the past 3 days, read off at exactly 76%) tell the same story on the sealed test: 140.1 against 167.7, and 30.1 against 64.0.
 
-What made the difference, in order of size:
+What made the difference, with the rough saving each step gave on the dev weeks (next block, sats). The steps were added one after another, so the savings are not independent:
 
-1. **A model that prices every possible bid** (section 3). For each candidate bid it estimates the chance of being on time, then picks the cheapest bid worth taking. It doesn't predict one number.
-2. **Retraining every day with a short memory** (sections 8 and 11). The model weighs the last 4 days most. Fee camps shift within days, so a model that remembers weeks back keeps bidding for a world that has gone.
-3. **Queue physics** (section 4). How full the waiting room is, turned into the chance the next bus is cheap.
+1. **Retraining every day with a short memory** (sections 3, 8 and 11), about 18 sats in three steps (115.2 → 107.8 → 101.2 → 96.7). The model weighs the last 4 days most. Fee camps shift within days, so a model that remembers weeks back keeps bidding for a world that has gone.
+2. **A model that prices every possible bid** (section 3), about 9 sats (123.9 → 115.2). For each candidate bid it estimates the chance of being on time, then picks the cheapest bid worth taking. It doesn't predict one number. Without this, the short memory doesn't help: the numpy network got the same recipe and stayed above the rule (section 18).
+3. **Queue physics** (section 4), about 3 sats (108.2 → 105.6). How full the waiting room is, turned into the chance the next bus is cheap.
 
-Caveats: the next-block edge was close to zero from 6 to 14 December (section 17 explains why). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 19). The hand-written numpy network does not beat the rule in any form (section 18).
+Caveats: after the sealed test (8 to 14 December) the next-block result is too uncertain to call: −3% on average, with a 90% range from −14% to +18% (section 17). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 19). The hand-written numpy network does not beat the rule in any form (section 18).
 
 ## The rules of this run (agreed before it started)
 
@@ -256,9 +256,9 @@ Week by week, the rule against Model A:
 | 15 Nov | 106.8 | 91.7 |
 | 22 Nov | 100.2 | 81.5 |
 | 29 Nov | 311.6 | 263.0 |
-| 6 Dec (3 days) | 96.1 | 99.1 |
+| 6 Dec (only 28 blocks) | 96.1 | 99.1 |
 
-Model A is cheaper in three of the four weeks. In the short last week it is 3% dearer. Resampling whole days, it comes out cheaper in 97% of resamples: −14.8% on average, and the 90% range is −27.5% to −1.8%. Unlike the dev weeks, this is a real win, though the size is uncertain.
+Model A is cheaper in each of the three full weeks. The last "week" holds only 28 blocks, about 5 hours, because the data has a gap from 6 to 8 December, so its +3% means nothing. Resampling whole days, it comes out cheaper in 97% of resamples: −14.8% on average, and the 90% range is −27.5% to −1.8%. Unlike the dev weeks, this is a real win, though the size is uncertain.
 
 **Within 6 blocks:**
 
@@ -267,21 +267,21 @@ Model A is cheaper in three of the four weeks. In the short last week it is 3% d
 | Lowest of 6 × margin (the rule to beat) | 64.0 | 64.0 |
 | Average of 6 × margin | 89.4 | 96.4 |
 | Last block × margin | 150.0 | 149.7 |
-| **Model A** | **28.5 (−55.4%)** | **30.1 (−53.0%)** |
+| **Model A** | **28.5 (−55.4%)** | **30.1 (−52.9%)** |
 
 It is cheaper in every week and in 100% of day resamples. The average saving is −53.9%, and the 90% range is −63.4% to −40.2%.
 
-**How it compares with the dev weeks.** On the dev weeks the next-block model saved 17.6% (knob inside the window) and 13.8% (honest at 76%). Here the savings are 15.8% and 16.4%. The 6-block model saved 53.5% on dev and 55.4% here. So the dev numbers were not luck from tuning on those weeks.
+**How it compares with the dev weeks.** On the dev weeks the next-block model saved 17.5% (knob inside the window) and 13.8% (honest at 76%). Here the savings are 15.8% and 16.4%. The 6-block model saved 53.5% on dev and 55.4% here. So the dev numbers were not luck from tuning on those weeks.
 
 **Caveats, stated plainly:**
 
-- The model's honest knob still lands short of 76%. It reached 73.3% here, against about 74.3% on the dev weeks. If you run it with yesterday's knob, you get slightly fewer on-time bids than you asked for. The "read off at 76%" column fixes this for the comparison, but a live user would need a small safety margin on the knob.
+- The model's honest knob still lands short of 76%. It reached 73.3% here, against 74.2% on the dev weeks. If you run it with yesterday's knob, you get slightly fewer on-time bids than you asked for. The "read off at 76%" column fixes this for the comparison, but a live user would need a small safety margin on the knob.
 - 29 November to 5 December was an expensive week for everyone (the rule paid 312 sats). The model's biggest saving in sats came there, so the average leans on one week. The day resampling accounts for that, and the win holds in 97% of resamples.
 - The transparency note in section 1 still applies. Before the freeze, two weekly aggregate figures for these weeks were seen once. No choice in sections 2 to 15 used them.
 
 ### 17. After the sealed test: a third window and a look at the knob (05:15 UTC)
 
-Two questions, answered without touching the sealed test again. Both use only the dev weeks and the days after the sealed test (8 December 10:50 UTC to 14 December, which no choice ever used).
+Two questions, answered without touching the sealed test again. Both use only the dev weeks and the days after the sealed test (8 December 10:50 UTC to 14 December). No choice used those days. But 11 to 14 December was not unseen: the live models' knob days printed costs for it once, in sections 6 and 11 (model 64.6 against the rule's 90.9).
 
 **A third window: 8 to 14 December** (`experiments/post_test.py`, the frozen contestants unchanged; 494 next-block rows, 430 for 6 blocks):
 
@@ -290,16 +290,19 @@ Two questions, answered without touching the sealed test again. Both use only th
 | Next block | 131.0 | 126.8 (−3%) |
 | Within 6 blocks | 59.0 | 39.1 (−34%) |
 
-The 6-block model keeps a big lead. The next-block lead is small here. Together with the sealed test's last week (6 December, +3%), the past eight days or so are close to a tie for the next block, against a 14 to 19% lead in the three weeks before. The next-block edge may be fading in December's mix of buses. This is worth watching on the live board.
+Resampling whole days:
 
-With the live-style knob (set each morning from the past 3 days), only 362 and 298 of these rows can be scored, because the first days lack history. On those rows:
+- **Within 6 blocks:** Model A is cheaper in 97% of resamples (−27% on average, 90% range −45% to −1%). The lead holds.
+- **Next block:** Model A is cheaper in only 59% of resamples (−0.6% on average, 90% range −14% to +18%). That range covers both a tie and the 14 to 19% lead of the sealed weeks. The window also splits in two. On 8 to 10 December (270 rows) it is a tie (185.0 against 183.3). On 11 to 14 December (224 rows) the model is 27% cheaper (66.6 against 90.9). **Too little data to tell whether the next-block edge has shrunk.** Worth watching on the live board. (The sealed test's last "week" has only 28 blocks, so it adds no evidence.)
+
+With the live-style knob (set each morning from the past 3 days), only 362 and 298 of these rows can be scored. 9 December is left out: after the data gap on 6 to 7 December, its 3-day look-back has only 81 known rows (66 for 6 blocks), under the 100 needed. On those rows (8 and 10 to 14 December):
 
 - Next block: both overshoot 76%. The rule lands at 78.5% for 109.1 sats and Model A at 83.7% for 145.8. Read off at exactly 76%, Model A costs 93.9 against the rule's 99.7 (−6%).
-- Within 6 blocks: Model A overshoots badly (93.3% on time for 44.7 sats, against the rule's 78.9% for 35.9). Even asked for 60%, it lands at 85.6% for 38.1 sats. The rule costs about 36.5 at that reliability. **On these two days, the 6-block model with its live knob was safer but no cheaper.**
+- Within 6 blocks: Model A overshoots badly (93.3% on time for 44.7 sats, against the rule's 78.9% for 35.9). Even asked for 60%, it lands at 85.6% for 38.1 sats. The rule costs about 36.7 at that reliability. **On these rows, the 6-block model with its live knob was safer but no cheaper.**
 
 **Why: the knob, not the model.** The knob λ is the price on lateness that turns the model's chances into one bid. Its on-time rate depends on the mix of easy blocks (the model is sure the cheap camp will come) and hard ones. When the mix changes from the days the knob was set on, the knob misses: next block 74.2% on dev, 73.3% on the sealed test, 83.7% here; within 6 blocks 81.0%, 72.1% and 93.3%. The rule's margin misses too, but by less.
 
-**Can the knob be set better?** (`experiments/knob_study.py`). The same frozen bids, with the knob set five ways, scored on the dev weeks (3,939 blocks):
+**Can the knob be set better?** (`experiments/knob_study.py`). The same frozen bids, with the knob set seven ways, scored on the dev weeks (3,939 blocks). Two are left out of the table: own-chance knobs over the last 36 blocks, which cost about 4% more.
 
 | Knob | Next block: on time when asked 76% | Worst day | Cost at exactly 76% | 6 blocks: on time when asked 76% | Cost at exactly 76% |
 |---|---|---|---|---|---|
@@ -309,13 +312,13 @@ With the live-style knob (set each morning from the past 3 days), only 362 and 2
 | Every block, from the model's own chances over the last 144 blocks | 72.6% | 57% | **99.9** | 79.5% | 20.0 |
 | The same, with a daily correction for overconfidence | 75.4% | 61% | 101.1 | 78.9% | 20.1 |
 
-- No knob is cheaper than the current one at a true 76%. All are within ±2% for the next block, which is the size of seed noise. **The current daily knob stays.**
+- No knob is meaningfully cheaper than the current one at a true 76%. The cheapest, the model's own chances over 144 blocks, beats it by 0.3% for the next block and is 5% dearer for 6 blocks. The five in the table are within 2% of each other for the next block. **The current daily knob stays.**
 - For the next block, the hourly 24-hour knob gives the steadiest service: it lands at 75.7% when asked for 76%, its worst day is 62% instead of 55%, and the day-to-day spread is 4.6 points instead of 7.1. It costs about 1.6% more. This is the one to use if a user cares more about getting the reliability they asked for than about the last sat. It is not on the live board, because it needs 24 hours of stored model curves, which the live board doesn't keep yet.
 - The model's own chances are overconfident at the bid it picks: on dev it expects 78.4% on time and gets 74.2%. Picking the cheapest bid tends to land where the estimated chance happens to be too high (the "optimizer's curse"). A knob that trusts the chances therefore needs a correction, and the correction drifts too.
 - Asking for 77.5% to get a real 76% (the dev-week shortfall) is rejected. The shortfall isn't stable: −1.8 points on dev, −2.7 on the sealed test, +7.7 after it.
 - A first version of the after-test script let its warm-up week overlap the scored days, so some blocks counted twice in the knob's history. It was found and fixed before any of these numbers were written down. The sealed-test verdict was not affected: its weeks don't overlap.
 
-**Why the next-block edge is smaller in December** (`experiments/h1_fade.py`, analysis only). Split each bid by whether the last bus was cheap (under 0.3 sat/vB):
+**Where the next-block model saves, and what changed in December** (`experiments/h1_fade.py`, analysis only). Split each bid by whether the last bus was cheap (under 0.3 sat/vB):
 
 | | Dev weeks | 8 to 14 Dec |
 |---|---|---|
@@ -323,7 +326,7 @@ With the live-style knob (set each morning from the past 3 days), only 362 and 2
 | Model minus rule, after a cheap bus (sats per bid, over the whole window) | +15.9 | +18.4 |
 | Model minus rule, after a dear bus | −36.5 | −22.5 |
 
-The model saves money after a *dear* bus. It knows the cheap camp often comes back next time, so it bids lower than "last bus × margin". After a *cheap* bus it pays a little more than the rule, as insurance against a jump to the dear camp. In December, dear buses came in longer runs: after a dear bus, the next one was cheap only 24% of the time instead of 35%. The bet on a cheap bus coming back paid off less, while the insurance cost about the same. Daily retraining will follow this shift if it lasts. The model isn't broken; its main trick has less room to work.
+The model saves money after a *dear* bus. It knows the cheap camp often comes back next time, so on average it bids lower than "last bus × margin". (The typical bid isn't lower: in December the model's median bid after a dear bus was 1.44 against the rule's 1.28. The saving comes from the rows where it bets on the cheap camp.) After a *cheap* bus it pays more than the rule, as insurance against a jump to the dear camp. On 8 to 14 December, dear buses came in longer runs: after a dear bus, the next one was cheap only 24% of the time instead of 35%. The bet on the cheap camp paid off less, and the insurance cost a bit more (+18.4 against +15.9). If the next-block edge has shrunk (the data can't tell yet), this is the likely reason. Daily retraining follows such a shift if it lasts.
 
 ### 18. The hand-written numpy network on the scoreboard (05:35 UTC)
 
@@ -332,9 +335,12 @@ The rules of this run kept the numpy network (`learn/`, 22 inputs → 16 → 16 
 | Contestant | Dev weeks | vs last block × margin (117.2) |
 |---|---|---|
 | Numpy net as it was: predicts the change from the last bus, pinball loss at 76%, × margin, retrained weekly | 123.3 | +5.2% |
-| The same with Model A's recipe: 4-day half-life, retrained daily | 127.5 | +8.7% |
+| The same with Model A's recipe: 4-day half-life, retrained daily | 127.5 | +8.8% |
 | The numpy net doing Model A's job: the on-time chance of every candidate bid (weekly, 4-day half-life) | 135.1 | +15.3% |
-| Model A for comparison: the same job done by LightGBM (daily, 4-day half-life) | 96.7 | −17.6% |
+| LightGBM doing the same job on the same 22 inputs, weekly (section 4, two-week half-life) | 108.2 | −7.7% |
+| Model A: LightGBM, daily, 4-day half-life, queue physics, 3 seeds | 96.7 | −17.5% |
+
+The fair row to compare the curve network with is the weekly LightGBM one on the same 22 inputs (108.2). Model A has more going for it: daily retraining, queue physics and three seeds. The networks are also handicapped in one way: they hold out their newest 2 days to decide when to stop training and never train on them. With a 4-day half-life those are the days that count most. Even against the fair row, the gap is large (135.1 against 108.2).
 
 None of the network versions beat the rule. So two things together make Model A work, and neither works alone:
 
