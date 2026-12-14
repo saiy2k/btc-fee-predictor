@@ -7,7 +7,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 *Updated as the run goes.*
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
-- **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models: r14w from block 980,104, r14w_hl8 (8-day half-life) from block 980,107 (sections 7 and 8).
+- **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models: r14w from block 980,104, r14w_hl8 (8-day half-life) from block 980,107 (sections 7 and 8). Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, from 08:40 UTC (section 9).
 - **Best so far (r14w with stage 2, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 40%, Core target 3 by 40%, `halfHourFee` by 6%, whole-number `fastestFee` by 5%, precise `fastestFee` by 1% (section 7). Two test days are not proof, and the knob setting still matters a lot: the frozen live race decides.
 
 ## The rules of this run (agreed before it started)
@@ -176,3 +176,30 @@ The live yardstick turned out too noisy to rank recipes. Against `halfHourFee` i
 - The wall grid is the one clear gain.
 - An 8-day half-life (older blocks fade more slowly) adds a little on top, mostly within 2 blocks, and costs nothing beyond noise elsewhere. The live models switched to **r14w_hl8** at 08:17 UTC, from block 980,107 on, with stage 2 refitted on top.
 - Not kept: the regime inputs and the 2-day half-life were worse everywhere. The queue inputs and the bigger model were mixed, and slower.
+
+### 9. Setting the knob: two tests that agree (08:40 UTC)
+
+The knob has three settings (section "How a duel contestant bids"):
+
+- **κ0**, where it starts: how much a unit of on-time chance is worth, in units of the opponent's quote.
+- **η**, how fast it reacts: each block behind raises the price on lateness by a factor of e^η. With η 0.4 that is about +50% per block.
+- **ε**, how far ahead it tries to stay: 0.01 aims for one block of lead per 100 blocks, about 4 over the frozen race.
+
+A setting is good if it rarely ends a 3-day race behind the opponent's on-time count, and still saves a lot. Two tests, each with its own weakness:
+
+1. **Live days** (`experiments/duel_sim.py --stage2`): the real opponents' quotes, r14w_hl8 with stage 2, and 3-day races strung together from 8-hour pieces of the live board, 300 races per setting. Weakness: only about three days of quotes, all fairly calm. The stage 2 used here is fitted on the other days, later ones included, which flatters it a little.
+2. **Two months of history** (`experiments/duel_sim_hist.py`): every 3-day window from 18 October to 13 December, about 187 overlapping races, spikes included. Weakness: history has no mempool.space or Core quotes, so the opponents are stand-in rules: last block, lowest or median of the last 6, each times a margin. Each margin is set so the rule is on time as often as a real opponent (75% for the next block, 90% within 2, 83% and 90% within 3). Stage 1 only.
+
+Both tests prefer the same η, and they agree on κ0 per horizon:
+
+| Duels | κ0 | η | ε | Live days: races won, mean saving | History: windows won |
+|---|---|---|---|---|---|
+| `fastestFee`, `fastestFee` whole numbers | 4 | 0.4 | 0.01 | 95%, 10% · 100%, 16% | 93% |
+| Core target 2 | 8 | 0.4 | 0.01 | 99%, 20% | 82% |
+| Core target 3, `halfHourFee` | 8 | 0.4 | 0.01 | 100%, 38% · 98%, 13% | 86% |
+
+- **η 0.4** beats both slower (0.1-0.2: falls behind and cannot catch up) and faster (0.6-1.2: overreacts and pays for it). At η 1.2 the Core 2 duel loses most races.
+- **κ0** matters by horizon. Starting at 4 suits the next block. Within 2-3 blocks, starting at 4 ended up to a third of history's windows behind; starting at 8 ended 4-5% behind.
+- The history rates are lower partly because some stand-in rules are tougher than the real opponents. For example, "lowest of the last 6 × 1.09" within 3 blocks is cheap and on time 83% of the time, and no setting beat it on cost.
+
+All ten live contestants use these settings from 08:40 UTC (bid tags `v1-knob2` and `v2-knob2`). The final settings will be chosen again on 17 to 18 December, with every live day by then.
