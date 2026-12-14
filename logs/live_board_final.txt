@@ -1,0 +1,20 @@
+
+within 1 block: 11 shared tips, tips 980081-980093
+contestant                        bids   on time cost (sats)  mean bid
+model-a/cdf-h1                      11      9/11        64.1     0.458
+baseline/last-block-x-margin        11      9/11        69.6     0.497
+baseline/last-block                 11      6/11        67.6     0.483
+baseline/average-6                  11      8/11        63.9     0.456
+mempool.space/fastestFee            11     10/11       146.4     1.046
+mempool.space/fastestFee-integer    11     10/11       152.7     1.091
+
+within 6 blocks: 10 shared tips, tips 980081-980092
+contestant                        bids   on time cost (sats)  mean bid
+model-a/cdf-h6                      10      8/10        21.0     0.150
+baseline/lowest-6-x-margin          10      6/10        20.4     0.146
+mempool.space/hourFee               10      2/10        23.1     0.165
+bitcoin-core/target-6               10      0/10        19.9     0.142
+
+within 2 blocks (no Model A here): bitcoin-core/target-2 15/15 on time, cost 130.2
+
+within 3 blocks (no Model A here): mempool.space/halfHourFee 14/14 on time, cost 73.2

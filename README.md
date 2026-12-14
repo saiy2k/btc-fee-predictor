@@ -68,7 +68,7 @@ References at longer horizons (not comparable with the table above): Bitcoin Cor
 
 On this expensive two-day stretch the simple rules beat everyone, Model A included. Model A matched `fastestFee` and beat Core by 16%.
 
-**From 14 December** Model A bids live next to the rules, mempool.space and Core (`model-a/cdf-h1` and `model-a/cdf-h6`). Section 20 of the training log has the summary. Over a few hours the board only sees a few dozen blocks, so it is a demonstration, not a verdict.
+**On 14 December** Model A bid live next to the rules, mempool.space and Core (`model-a/cdf-h1` and `model-a/cdf-h6`) for about 3 hours, 20 blocks. On the 11 blocks where everyone bid, it was on time as often as the rule (9 of 11) for 64 sats against 70, and `fastestFee` paid 146. That is far too few blocks to mean anything. The real finding: Model A could bid on only 11 of 19 blocks. When a new block's fee figures first arrive as whole numbers it refuses, because it was only trained on repaired figures. It needs a fallback before real use (training log, section 20).
 
 "On time" is a proxy: a bid counts if it is at or above the lowest threshold of the next k blocks. It cannot prove that a given transaction would have confirmed.
 

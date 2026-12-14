@@ -20,7 +20,7 @@ What made the difference, with the rough saving each step gave on the dev weeks 
 2. **A model that prices every possible bid** (section 3), about 9 sats (123.9 → 115.2). For each candidate bid it estimates the chance of being on time, then picks the cheapest bid worth taking. It doesn't predict one number. Without this, the short memory doesn't help: the numpy network got the same recipe and stayed above the rule (section 18).
 3. **Queue physics** (section 4), about 3 sats (108.2 → 105.6). How full the waiting room is, turned into the chance the next bus is cheap.
 
-Caveats: after the sealed test (8 to 14 December) the next-block result is too uncertain to call: −3% on average, with a 90% range from −14% to +18% (section 17). The live knob drifts from 76% when the mix of buses changes. Over the 8 hours, the live board saw only a few dozen blocks (section 20, written at the end of the run). Against mempool.space and Bitcoin Core, see section 19. The hand-written numpy network does not beat the rule in any form (section 18).
+Caveats: after the sealed test (8 to 14 December) the next-block result is too uncertain to call: −3% on average, with a 90% range from −14% to +18% (section 17). The live knob drifts from 76% when the mix of buses changes. The live board ran for about 3 hours (20 blocks). Model A could bid on only 11 of 19: it refuses when a new block's fee figures first arrive as whole numbers, and needs a fallback (section 20). Against mempool.space and Bitcoin Core, see section 19. The hand-written numpy network does not beat the rule in any form (section 18).
 
 ## The rules of this run (agreed before it started)
 
@@ -379,3 +379,35 @@ What this says, plainly:
 - 172 blocks over two days is a small sample, and it is one regime. The sealed test's three full weeks remain the main evidence. There, Model A beat the rule by 16% and 55%.
 
 The live-board summary (`experiments/live_board.py`) now lists all of them: `fastestFee` and its whole-number version next to Model A for the next block, `hourFee` and Core's 6-block target next to it for 6 blocks, and Core's 2-block target and `halfHourFee` on their own. Model A has no 2- or 3-block model.
+
+### 20. The live board (04:17 to 07:22 UTC)
+
+Model A's two live models (`cdf-h1-2026121402-hl4-daily` and `cdf-h6-2026121402-hl4-daily`) bid on blocks 980,081 to 980,100. Blocks were slow: 20 arrived in about 3 hours. At about 07:22 UTC another Claude session stopped this collector, copied its database and log, and carried on the board from its own worktree (branch `claude/fee-predictor-training-09c4f0`). This branch's `live/bids.sqlite` holds everything up to block 980,100 (1,884 bids). The summary below comes from `experiments/live_board.py` and is saved in `logs/live_board_final.txt`.
+
+**Model A bid on only 11 of 19 blocks at each horizon.** Seven times it refused with "untrusted fee figures in window" and once with "snapshot too old". When a new block first appears, mempool.space sometimes only has whole-number fee figures for it ("summary-raw"). That was true for blocks 980,089, 980,094, 980,098 and 980,099 when first seen. Model A was trained only on repaired figures, and its 12-block window refuses unrepaired ones. So it skipped every block whose window still held one. The rules bid on whatever figures they get. In the database those blocks were later upgraded to proper figures, but the bid had already been missed. **For live use, Model A needs a fallback:** re-fetch the newest block's figures, read the repaired ones from the database, or bid the rule when its inputs aren't trusted. Not done here, because the board had moved to the other session.
+
+On the blocks where every contestant bid (cost in sats for 140 vB):
+
+| Next block (11 blocks, 980,081 to 980,093) | On time | Cost |
+|---|---|---|
+| **Model A** | 9/11 | 64.1 |
+| Last bus × margin | 9/11 | 69.6 |
+| Last bus, no margin | 6/11 | 67.6 |
+| Average of 6 × margin | 8/11 | 63.9 |
+| mempool.space `fastestFee` | 10/11 | 146.4 |
+| mempool.space `fastestFee`, whole sat/vB | 10/11 | 152.7 |
+
+| Within 6 blocks (10 blocks, 980,081 to 980,092) | On time | Cost |
+|---|---|---|
+| **Model A** | 8/10 | 21.0 |
+| Lowest of 6 × margin | 6/10 | 20.4 |
+| mempool.space `hourFee` | 2/10 | 23.1 |
+| Bitcoin Core, 6-block target | 0/10 | 19.9 |
+
+Other horizons over the same stretch (no Model A there): Core's 2-block target was on time 15 of 15 times for 130.2 sats, and `halfHourFee` 14 of 14 within 3 blocks for 73.2.
+
+Ten or eleven blocks prove nothing. Model A was on time as often as the rule and a little cheaper for the next block, and more often on time for 6 blocks at about the same cost. `fastestFee` paid more than twice as much. A gap of one or two on-time bids out of ten is noise. The sealed test (section 16) remains the evidence. The live board's real finding is the 42% of blocks Model A couldn't bid on.
+
+### End of the run (07:30 UTC)
+
+The run stopped here, before the 8-hour cap: the plan was finished and the live board had moved to another session. Nothing was pushed. Everything is in local commits on `claude/fee-predictor-training-7c0f88`.
