@@ -99,6 +99,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
         row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
     if waited:
         log(f"  waited {waited:.0f}s for effective feerates: source now {row['fee_source']}")
+    refresh_recent(con, src, height - 1)   # earlier blocks still on raw feerates: ask again before the models read them
     score_matured(con)   # bids whose window ends with this block, so duel policies see them before bidding
 
     johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))

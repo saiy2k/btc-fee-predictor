@@ -111,14 +111,18 @@ def build_features(h: History, tip_height: int) -> np.ndarray:
     lo = i - WINDOW + 1
     if lo < 0 or b["height"][lo] != tip_height - WINDOW + 1:
         raise MissingInput("window incomplete")
-    if not b["clean"][lo:i + 1].all():
-        raise MissingInput("untrusted fee figures in window")
-
     thr = b["threshold"][lo:i + 1]
-    finite = thr[np.isfinite(thr)]
-    if len(finite) < LEVELS:
+    fin = np.flatnonzero(np.isfinite(thr))
+    if len(fin) < LEVELS:
         raise MissingInput("too few non-empty blocks in window")
-    recent = finite[-LEVELS:]
+    # Only the blocks whose figures are inputs must be trustworthy: the last LEVELS non-empty ones and
+    # the tip (until 14 Dec 2026 any untrusted block in the 12-block window refused the row, which on the
+    # live board left about a fifth of tips without a model bid while fresh blocks waited for their
+    # effective feerates).
+    used = np.append(fin[-LEVELS:], WINDOW - 1)
+    if not b["clean"][lo:i + 1][used].all():
+        raise MissingInput("untrusted fee figures in window")
+    recent = thr[fin[-LEVELS:]]
     log_last = math.log(recent[-1])
     lags = [math.log(x) - log_last for x in recent[-2::-1]]     # lag 1 is the block before the last
     share_1plus = float(np.mean(recent >= 1.0))

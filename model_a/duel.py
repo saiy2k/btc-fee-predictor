@@ -22,7 +22,7 @@ import pandas as pd
 
 from core.features import FEATURE_NAMES
 from model_a.models import DEFAULT_LGB, GRID
-from model_a.wide import PHYSICS_NAMES, load_wide
+from model_a.wide import PENDING_LEVELS, PHYSICS_NAMES, load_wide
 
 DAY = 86400
 RESULTS = Path(__file__).resolve().parent.parent / "experiments" / "results"
@@ -30,10 +30,29 @@ RESULTS = Path(__file__).resolve().parent.parent / "experiments" / "results"
 FINE_GRID = np.unique(np.round(np.concatenate([GRID, np.linspace(0.1, 0.2, 101)]), 9))
 LIVE_FEATURES = FEATURE_NAMES + [n for n in PHYSICS_NAMES if not n.endswith("_180")]
 
+# The queue at each feerate level, arrival rates and the queue projected a few minutes ahead: all
+# computed from the same johoe snapshot by model_a.wide.snapshot_inputs, live and in training.
+QUEUE_FEATURES = [*[f"log_pending_{lv}" for lv in PENDING_LEVELS], *[f"log_inflow_1plus_{m}" for m in (30, 60)],
+                  *[f"log_inflow_all_{m}" for m in (30, 60)], *[f"log_proj_fee_{w}m_abs" for w in (5, 10, 20)],
+                  "log_inflow_2plus_60", "log_inflow_5plus_60"]
+# Longer block windows (how often recent blocks were cheap, the camps' levels, streaks). Live these need
+# more blocks than the collector keeps, so they are tried on history first.
+REGIME_FEATURES = ["cheap_share_12", "cheap_share_36", "cheap_share_144", "cheap_share_432", "mid_share_36",
+                   "mid_share_144", "log_cheap_level_p50_144", "log_cheap_level_p90_144", "log_prem_level_p50_36",
+                   "log_prem_level_p90_36", "tip_cheap", "streak_same_camp", "log_min_since_cheap",
+                   "log_q10_36_rel", "log_q50_36_rel", "log_q90_36_rel", "log_max_12_rel", "log_min_12_rel"]
+
+_BASE = {"features": LIVE_FEATURES, "half_life": 4.0, "rounds": 300, "per_row": 12, "params": {},
+         "grid": "fine", "era": "2026"}
 RECIPES: dict[str, dict] = {
     # The 14 Dec run's live recipe (its round 9-10 winner), on the fine grid.
-    "r14": {"features": LIVE_FEATURES, "half_life": 4.0, "rounds": 300, "per_row": 12, "params": {},
-            "grid": "fine", "era": "2026"},
+    "r14": _BASE,
+    "r14q": {**_BASE, "features": LIVE_FEATURES + QUEUE_FEATURES},
+    "r14r": {**_BASE, "features": LIVE_FEATURES + REGIME_FEATURES},
+    "r14qr": {**_BASE, "features": LIVE_FEATURES + QUEUE_FEATURES + REGIME_FEATURES},
+    "r14_hl2": {**_BASE, "half_life": 2.0},
+    "r14_hl8": {**_BASE, "half_life": 8.0},
+    "r14_big": {**_BASE, "rounds": 600, "per_row": 24, "params": {"num_leaves": 31, "learning_rate": 0.03}},
 }
 
 
@@ -96,7 +115,8 @@ def walk(k: int, recipe: str = "r14", start: str = "2026-10-18", end: int | None
     df = df[df.era == rec["era"]] if rec.get("era") else df
     t0 = utc(start)
     t1 = int(df.timestamp.max()) + 1 if end is None else end
-    path = RESULTS / (_key(k, recipe, t0, t1, seeds, int(df.timestamp.max())) + ".npz")
+    # A fixed end gives the same rows and labels whatever data arrived since, so it keeps its cache.
+    path = RESULTS / (_key(k, recipe, t0, t1, seeds, 0 if end is not None else int(df.timestamp.max())) + ".npz")
     if cache and path.exists():
         z = np.load(path)
         return {n: z[n] for n in z.files}

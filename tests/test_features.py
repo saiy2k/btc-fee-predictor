@@ -106,11 +106,17 @@ def test_only_the_chosen_snapshots_contents_are_read():
         assert np.array_equal(build_features(scrambled, height), x)
 
 
-def test_untrusted_fee_figures_in_the_window_are_refused():
+def test_untrusted_fee_figures_among_the_inputs_are_refused():
     h, _ = synthetic()
     height = H0 + 25
-    build_features(h, height)
-    h.blocks["clean"][25 - WINDOW + 1] = False
+    x = build_features(h, height)
+    h.blocks["clean"][25 - WINDOW + 1] = False      # oldest block of the window: not an input, so no effect
+    assert np.array_equal(build_features(h, height), x)
+    h.blocks["clean"][25 - 2] = False               # one of the last six thresholds
+    with pytest.raises(MissingInput):
+        build_features(h, height)
+    h.blocks["clean"][25 - 2] = True
+    h.blocks["clean"][25] = False                   # the tip
     with pytest.raises(MissingInput):
         build_features(h, height)
 

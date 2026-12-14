@@ -1,0 +1,105 @@
+"""Does stage 2 (model_a/stage2.py) beat stage 1 on live blocks it never trained on?
+
+Walk forward by UTC day over the live board's days: stage 2 for day D is fitted on earlier days only.
+Scored on the days that have an earlier day to learn from, three ways:
+* log loss of the chances on the bids that matter (stage 1 between 2% and 99.5%, or near the cheap level)
+* the duel yardstick: cost at exactly the opponent's on-time count, one knob with hindsight
+* the duel replay with the live knob (experiments/duel_replay.py's policy)
+
+    uv run python -m experiments.stage2_eval [--db ...] [--recipe r14]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+
+from experiments.duel_replay import aligned
+from experiments.opponents import DB, DUELS
+from model_a import stage2
+from model_a.duel_policy import Duel, compare, hindsight_lam, replay
+
+
+def pairs(F1, grid, proj, k, thr):
+    X = stage2.design(F1, grid, proj, k)
+    p10 = min(proj[f"p10_{i}"] for i in range(1, k + 1))
+    near = np.abs(np.log(grid / p10)) < 0.25
+    keep = ((F1 > 0.02) & (F1 < 0.995)) | near
+    return X[keep], (grid[keep] >= thr).astype(float)
+
+
+def walk_stage2(keep, grid, F, projs, k, C=1.0):
+    """F2 for every tip whose day has earlier days to learn from; NaN rows elsewhere."""
+    F2 = np.full_like(F, np.nan)
+    days = sorted(keep.day.unique())
+    thr_all = keep[f"min_next_{k}"].to_numpy()
+    for d in days[1:]:
+        train_idx = np.flatnonzero((keep.day < d).to_numpy() & np.isfinite(thr_all))
+        Xs, ys = [], []
+        for i in train_idx:
+            p = projs.get(int(keep.tip_height.iat[i]))
+            if p is None:
+                continue
+            X, y = pairs(F[i], grid, p, k, thr_all[i])
+            Xs.append(X)
+            ys.append(y)
+        if not Xs:
+            continue
+        model = stage2.fit(np.vstack(Xs), np.concatenate(ys), C=C)
+        for i in np.flatnonzero((keep.day == d).to_numpy()):
+            F2[i] = stage2.apply(model, F[i], grid, projs.get(int(keep.tip_height.iat[i])), k)
+    return F2
+
+
+def logloss(Fx, grid, thr, mask_F1):
+    tot, n = 0.0, 0
+    for i in range(len(Fx)):
+        if not np.isfinite(thr[i]) or not np.isfinite(Fx[i]).all():
+            continue
+        m = mask_F1[i]
+        y = grid[m] >= thr[i]
+        p = np.clip(Fx[i][m], 1e-4, 1 - 1e-4)
+        tot += float(-(y * np.log(p) + (1 - y) * np.log(1 - p)).sum())
+        n += int(m.sum())
+    return tot / max(n, 1)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--db", type=Path, default=DB)
+    ap.add_argument("--recipe", default="r14")
+    ap.add_argument("--C", type=float, default=1.0)
+    a = ap.parse_args()
+    con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    projs = stage2.snapshots(con)
+    pol = Duel(kappa0=8.0, eta=0.3, eps=0.02, scale="opp")
+    for k in (1, 2, 3):
+        keep, grid, F = aligned(k, a.recipe, (0,), a.db)
+        F2 = walk_stage2(keep, grid, F, projs, k, a.C)
+        ok = np.isfinite(F2).all(axis=1)
+        thr = keep[f"min_next_{k}"].to_numpy()
+        mask = (F > 0.02) & (F < 0.995)
+        print(f"\nk={k}: {ok.sum()} tips scored by stage 2 (days {sorted(keep.day[ok].unique())})")
+        print(f"  log loss stage 1 {logloss(F[ok], grid, thr[ok], mask[ok]):.4f}   stage 2 {logloss(F2[ok], grid, thr[ok], mask[ok]):.4f}")
+        for col, kk in DUELS:
+            if kk != k:
+                continue
+            opp = keep[col].to_numpy()
+            sel = ok & np.isfinite(thr) & np.isfinite(opp)
+            need = int((opp[sel] >= thr[sel]).sum())
+            line = f"  {col:15s} n={sel.sum():3d} opp on time {need:3d} cost {opp[sel].mean() * 140:6.1f}"
+            for name, Fx in (("stage1", F), ("stage2", F2)):
+                lam = hindsight_lam(grid, Fx[sel], thr[sel], need)
+                b = grid[np.argmin(grid[None, :] - lam * Fx[sel], axis=1)]
+                r = replay(grid, Fx[sel], opp[sel], thr[sel], keep.tip_height.to_numpy()[sel], k, pol)
+                c = compare(r["bid"], opp[sel], thr[sel])
+                line += (f" | {name}: hindsight {b.mean() * 140:6.1f} ({1 - b.mean() / opp[sel].mean():+.1%})"
+                         f" replay {c['ours_on']}/{c['opp_on']} {c['ours_cost']:6.1f} {'W' if c['wins'] else 'L'}")
+            print(line)
+
+
+if __name__ == "__main__":
+    main()

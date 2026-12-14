@@ -63,7 +63,11 @@ class Sources:
                         "fee_p75": fr[4], "fee_p90": fr[5], "fee_source": "api"}
             time.sleep(1)
         stats = fee_stats(json.loads(self.text(f"{MEMPOOL}/api/v1/block/{block['id']}/summary")))
-        stats["fee_source"] = "summary-effective" if stats["effective_txs"] > 0 else "summary-raw"
+        # One transaction beside the coinbase has no parent or child in the block, so its raw feerate
+        # is its effective one. Such a block (980,099: one zero-fee transaction) would otherwise stay
+        # "raw" for ever and keep the model from bidding while it is among the last six blocks.
+        effective = stats["effective_txs"] > 0 or block["tx_count"] <= 2
+        stats["fee_source"] = "summary-effective" if effective else "summary-raw"
         return stats
 
     # --- mempool --------------------------------------------------------------

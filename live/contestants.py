@@ -93,6 +93,30 @@ def curve(name: str, x) -> tuple[dict, np.ndarray, np.ndarray]:
     return meta, grid, F
 
 
+_stage2_cache: dict[int, tuple[float, object]] = {}
+
+
+def stage2_model(k: int):
+    """models/stage2_h{k}.json, reloaded when it changes (model_a/stage2_live.py writes it)."""
+    from model_a import stage2
+    path = MODELS / f"stage2_h{k}.json"
+    m = path.stat().st_mtime
+    hit = _stage2_cache.get(k)
+    if hit is None or hit[0] != m:
+        _stage2_cache[k] = (m, stage2.Saved(json.loads(path.read_text())))
+    return _stage2_cache[k][1]
+
+
+def sharpen(F: np.ndarray, grid: np.ndarray, k: int, x) -> tuple[np.ndarray, str]:
+    """Stage 2 on top of stage 1, from mempool.space's projected blocks as fetched at this tip."""
+    from model_a import stage2
+    proj = stage2.projected((x.snapshot or {}).get("mempool_blocks"))
+    if proj is None:
+        raise ValueError("no projected blocks at this tip")
+    m = stage2_model(k)
+    return stage2.apply(m, F, grid, proj, k), m.info["version"]
+
+
 # Where each opponent's current quote sits in the collector's frozen quotes: (source, key).
 OPP_QUOTE = {
     "mempool.space/fastestFee": ("mempool_precise", "fastestFee"),
@@ -148,6 +172,9 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
     meta, grid, F = curve(spec["model"], x)
     pol = spec["policy"]
     raw: dict = {"model_version": meta["version"]}
+    if spec.get("stage2"):
+        raw["F1"] = [round(float(v), 4) for v in F]
+        F, raw["stage2_version"] = sharpen(F, grid, int(meta["horizon"]), x)
     if pol["type"] == "lam":
         lam = float(pol["lam"])
     elif pol["type"] == "duel":
