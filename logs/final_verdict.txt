@@ -1,0 +1,17 @@
+
+=== SEALED TEST, horizon 1: 15 Nov - 8 Dec (W8-W11), cost in sats at 76% on time ===
+         contestant  dev_matched  dev_vs_ref  dev_honest_on_time  dev_honest_cost  dev_honest_at_76  switch_matched      W8      W9     W10     W11
+         last block      165.365       0.000               0.762          168.342           167.686             NaN 106.751 100.243 311.630  96.114
+       average of 6      210.092       0.270               0.759          213.109           214.601             NaN 133.999 133.110 390.012 167.211
+Model A, next block      139.263      -0.158               0.733          113.123           140.105             NaN  91.728  81.464 263.019  99.062
+  Model A, next block vs last block: cheaper in 97% of day-resamples, -14.8% (90% -27.5% .. -1.8%)
+
+=== SEALED TEST, horizon 6: 15 Nov - 8 Dec (W8-W11), cost in sats at 76% on time ===
+       contestant  dev_matched  dev_vs_ref  dev_honest_on_time  dev_honest_cost  dev_honest_at_76  switch_matched      W8     W9     W10    W11
+      lowest of 6       64.005       0.000               0.754           63.941            63.988             NaN  34.404 36.518 131.466 48.611
+       last block      150.030       1.344               0.775          149.922           149.730             NaN 101.936 96.684 270.583 81.577
+     average of 6       89.383       0.396               0.743           90.642            96.420             NaN  76.002 48.243 153.396 44.492
+Model A, within 6       28.535      -0.554               0.721           25.368            30.127             NaN  17.013 16.941  55.628 29.689
+  Model A, within 6 vs lowest of 6: cheaper in 100% of day-resamples, -53.9% (90% -63.4% .. -40.2%)
+uv run python -m experiments.final_verdict --i-know-this-is-the-one-look 2>&1  1313.97s user 521.72s system 497% cpu 6:09.18 total
+finished

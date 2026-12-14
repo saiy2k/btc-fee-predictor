@@ -216,3 +216,45 @@ The frozen model, re-scored with its daily knob set from the last 1 to 7 days (n
 - Within 6 blocks: the same, with the finer grid between 0.10 and 0.20.
 
 `experiments/final_verdict.py` walks both forward through 15 November to 8 December exactly as on the dev weeks. Each day it trains only on what was known before that day, and the honest knob is re-set every day from the previous 3. The rules get the same treatment.
+
+### 16. The sealed test: Model A wins both (04:51 UTC)
+
+Opened once, with the frozen contestants, over 15 November to 8 December 2026. Before each day, every contestant was trained only on what was known by then, exactly as on the dev weeks. The script is `experiments/final_verdict.py`. The full printout is in `logs/final_verdict.txt` and the numbers are in `experiments/results/final_verdict.json`. (The printout's columns say `dev_` because the report function keeps that name. Here they are the test weeks.)
+
+**Next block** (cost in sats at 76% on time; lower is better):
+
+| | Knob set inside the window | Honest (knob from the past 3 days) | Honest, read off at 76% |
+|---|---|---|---|
+| Last block × margin (the rule to beat) | 165.4 | 168.3 at 76.2% | 167.7 |
+| Average of 6 × margin | 210.1 | 213.1 at 75.9% | 214.6 |
+| **Model A** | **139.3 (−15.8%)** | 113.1 at 73.3% | **140.1 (−16.4%)** |
+
+Week by week, the rule against Model A:
+
+| Week | Rule | Model A |
+|---|---|---|
+| 15 Nov | 106.8 | 91.7 |
+| 22 Nov | 100.2 | 81.5 |
+| 29 Nov | 311.6 | 263.0 |
+| 6 Dec (3 days) | 96.1 | 99.1 |
+
+Model A is cheaper in three of the four weeks. In the short last week it is 3% dearer. Resampling whole days, it comes out cheaper in 97% of resamples: −14.8% on average, and the 90% range is −27.5% to −1.8%. Unlike the dev weeks, this is a real win, though the size is uncertain.
+
+**Within 6 blocks:**
+
+| | Knob set inside the window | Honest, read off at 76% |
+|---|---|---|
+| Lowest of 6 × margin (the rule to beat) | 64.0 | 64.0 |
+| Average of 6 × margin | 89.4 | 96.4 |
+| Last block × margin | 150.0 | 149.7 |
+| **Model A** | **28.5 (−55.4%)** | **30.1 (−53.0%)** |
+
+It is cheaper in every week and in 100% of day resamples. The average saving is −53.9%, and the 90% range is −63.4% to −40.2%.
+
+**How it compares with the dev weeks.** On the dev weeks the next-block model saved 17.6% (knob inside the window) and 13.8% (honest at 76%). Here the savings are 15.8% and 16.4%. The 6-block model saved 53.5% on dev and 55.4% here. So the dev numbers were not luck from tuning on those weeks.
+
+**Caveats, stated plainly:**
+
+- The model's honest knob still lands short of 76%. It reached 73.3% here, against about 74.3% on the dev weeks. If you run it with yesterday's knob, you get slightly fewer on-time bids than you asked for. The "read off at 76%" column fixes this for the comparison, but a live user would need a small safety margin on the knob.
+- 29 November to 5 December was an expensive week for everyone (the rule paid 312 sats). The model's biggest saving in sats came there, so the average leans on one week. The day resampling accounts for that, and the win holds in 97% of resamples.
+- The transparency note in section 1 still applies. Before the freeze, two weekly aggregate figures for these weeks were seen once. No choice in sections 2 to 15 used them.
