@@ -11,15 +11,17 @@ Horizons recorded on Day 0:
   with its 2-block figure (the "1" and "2" entries from Esplora are equal).
   Its shortest entry is therefore k = 2.
 
-Model A and the language models join here from Day 1.
+Model A joined on 14 December 2026 (live/model_a_adapter.py), with the last-block rule at a\nmatched margin as its direct rival.
 """
 
 from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
+
+from live import model_a_adapter
 
 
 @dataclass
@@ -29,6 +31,9 @@ class Inputs:
     thresholds: list[float]        # last blocks up to and including the tip, oldest first
     quotes: dict[str, str | None]  # raw text per source, None if the fetch failed
     snapshot: dict[str, str | None]
+    blocks: list[dict] = field(default_factory=list)  # collector's block rows up to the tip, oldest first
+    johoe_2h: str | None = None    # johoe's whole 2-hour feed as fetched at bid time
+    first_seen: float | None = None
 
 
 @dataclass
@@ -67,6 +72,18 @@ def from_quote(source: str, key: str) -> Callable[[Inputs], tuple[float, str]]:
     return bid
 
 
+def model_a(x: Inputs) -> tuple[float, str]:
+    if x.johoe_2h is None or x.first_seen is None:
+        raise ValueError("no johoe feed or first-seen time")
+    return model_a_adapter.model_bid(x.blocks, x.johoe_2h, x.first_seen, x.tip_height)
+
+
+def last_block_margin(x: Inputs) -> tuple[float, str]:
+    bid, raw = last_block(x)
+    m = model_a_adapter.rival_margin()
+    return bid * m, json.dumps({"last": json.loads(raw), "margin": m})
+
+
 ADAPTERS = [
     Adapter("baseline/last-block", "v1", 1, last_block),
     Adapter("baseline/average-6", "v1", 1, average_6),
@@ -77,5 +94,12 @@ ADAPTERS = [
     Adapter("bitcoin-core/target-2", "esplora fee-estimates", 2, from_quote("core", "2")),
     Adapter("bitcoin-core/target-6", "esplora fee-estimates", 6, from_quote("core", "6")),
 ]
+if model_a_adapter.model_version() != "missing":
+    ADAPTERS += [
+        Adapter("model-a/cdf-h1", model_a_adapter.model_version(), 1, model_a),
+        # The rule Model A has to beat, with its margin set on the same days as Model A's knob.
+        Adapter("baseline/last-block-x-margin", f"{model_a_adapter.model_version()} m="
+                f"{model_a_adapter.rival_margin():.3f}", 1, last_block_margin),
+    ]
 
 MAX_HORIZON = max(a.horizon_k for a in ADAPTERS)

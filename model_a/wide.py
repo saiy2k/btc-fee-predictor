@@ -34,9 +34,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from core.features import FEATURE_NAMES, WINDOW, MissingInput, build_features
-from core.mempool import BLOCK_VSIZE, FEE_BUCKETS
-from core.threshold import SUB_1_ERA_START_HEIGHT
+from core.features import FEATURE_NAMES, WINDOW, History, MissingInput, build_features
+from core.mempool import BLOCK_VSIZE, FEE_BUCKETS, fee_at_depth
+from core.threshold import SUB_1_ERA_START_HEIGHT, relay_floor
 from model_a.dataset import ERAS, HORIZONS, PROCESSED, load_history
 
 OUT = PROCESSED / "model_a_wide.parquet"
@@ -58,7 +58,11 @@ EXTRA_NAMES = [
     *[f"log_inflow_all_{m}" for m in INFLOW_MIN],
     "snapshot_lag_min",
     "tip_log_thr_abs",
+    *[f"log_proj_fee_{w}m_abs" for w in (5, 10, 20)],
+    "log_inflow_2plus_60", "log_inflow_5plus_60",
 ]
+WAITS = (5, 10, 20)
+QUEUE_NAMES = [*[f"log_proj_fee_{w}m_abs" for w in WAITS], "log_inflow_2plus_60", "log_inflow_5plus_60"]
 
 
 def _cum_at_or_above(vb: np.ndarray) -> np.ndarray:
@@ -74,15 +78,62 @@ def _inflow(taken_at: np.ndarray, series: np.ndarray) -> np.ndarray:
     return np.cumsum(d)
 
 
+def snapshot_inputs(h: History, i: int, s: int, cum: np.ndarray, in_1plus: np.ndarray, in_all: np.ndarray) -> dict:
+    """The queue inputs for tip index i from decision snapshot s: what is pending at each level once the
+    tip's vbytes are gone, and the arrival rates over the INFLOW_MIN minutes up to the snapshot.
+    The same function serves training (whole history) and live (johoe's 2-hour feed)."""
+    b = h.blocks
+    row = {}
+    tip_vsize = 0.0 if b["tx_count"][i] <= 1 else b["weight"][i] / 4
+    for lv in PENDING_LEVELS:
+        row[f"log_pending_{lv}"] = math.log1p(max(0.0, cum[s, FEE_BUCKETS.index(lv)] - tip_vsize) / BLOCK_VSIZE)
+    t_s = h.taken_at[s]
+    for m in INFLOW_MIN:
+        k = int(np.searchsorted(h.taken_at, t_s - m * 60, side="left"))
+        span = max((t_s - h.taken_at[k]) / 60, 1.0)
+        row[f"log_inflow_1plus_{m}"] = math.log1p((in_1plus[s] - in_1plus[k]) / span / 1000)   # kvB per minute
+        row[f"log_inflow_all_{m}"] = math.log1p((in_all[s] - in_all[k]) / span / 1000)
+    row["snapshot_lag_min"] = (int(b["timestamp"][i]) - t_s) / 60
+
+    # Arrivals per feerate bucket over the last hour, then the queue projected WAITS minutes ahead:
+    # where would the next block's 1 MvB cutoff sit if the bus came then?
+    lo = int(np.searchsorted(h.taken_at, t_s - 3600, side="left"))
+    seg = h.vsize_by_bucket[lo:s + 1].astype(float)
+    inc = np.clip(np.diff(seg, axis=0), 0, None)
+    inc[np.diff(h.taken_at[lo:s + 1]) > 300] = 0.0
+    rate = inc.sum(axis=0) / max((t_s - h.taken_at[lo]) / 60, 1.0)          # vB per minute per bucket
+    vb = h.vsize_by_bucket[s].astype(float)
+    floor = relay_floor(int(b["height"][i]))
+    for wait in WAITS:
+        fee = fee_at_depth(vb + wait * rate, tip_vsize + BLOCK_VSIZE, floor)
+        row[f"log_proj_fee_{wait}m_abs"] = math.log(fee)
+    for lv in (2, 5):
+        row[f"log_inflow_{lv}plus_60"] = math.log1p(rate[FEE_BUCKETS.index(lv):].sum() / 1000)
+    return row
+
+
+def queue_series(h: History) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per-snapshot running totals the queue inputs need: cumulative vsize by level, 1+ and total arrivals."""
+    cum = _cum_at_or_above(h.vsize_by_bucket)
+    return cum, _inflow(h.taken_at, cum[:, FEE_BUCKETS.index(1)]), _inflow(h.taken_at, h.total_vsize)
+
+
+def live_inputs(h: History, tip_height: int) -> dict:
+    """The 22 core inputs plus the queue inputs and physics for one tip, from a live History (core.features).
+    Inputs that need more than the live feed holds (180-minute windows, long block windows) are left out."""
+    x = build_features(h, tip_height)
+    i = h.index(tip_height)
+    s = h.snapshot_index(tip_height)
+    cum, in_1plus, in_all = queue_series(h)
+    row = {"height": tip_height, **dict(zip(FEATURE_NAMES, x.tolist())), **snapshot_inputs(h, i, s, cum, in_1plus, in_all)}
+    return add_physics(pd.DataFrame([row])).iloc[0].to_dict()
+
+
 def build_era(name: str) -> pd.DataFrame:
     era = ERAS[name]
     h = load_history(era.start_height, era.end_height)
     b = h.blocks
-    cum = _cum_at_or_above(h.vsize_by_bucket)
-    lvl_idx = {lv: FEE_BUCKETS.index(lv) for lv in PENDING_LEVELS}
-    i1 = FEE_BUCKETS.index(1)
-    in_1plus = _inflow(h.taken_at, cum[:, i1])
-    in_all = _inflow(h.taken_at, h.total_vsize)
+    cum, in_1plus, in_all = queue_series(h)
     thr_all = b["threshold"]
     rows = []
     for i, height in enumerate(b["height"]):
@@ -133,16 +184,7 @@ def build_era(name: str) -> pd.DataFrame:
         w12 = np.log(w12[np.isfinite(w12)]) - x[0]
         row["log_max_12_rel"], row["log_min_12_rel"] = float(w12.max()), float(w12.min())
 
-        tip_vsize = 0.0 if b["tx_count"][i] <= 1 else b["weight"][i] / 4
-        for lv, j in lvl_idx.items():
-            row[f"log_pending_{lv}"] = math.log1p(max(0.0, cum[s, j] - tip_vsize) / BLOCK_VSIZE)
-        t_s = h.taken_at[s]
-        for m in INFLOW_MIN:
-            k = int(np.searchsorted(h.taken_at, t_s - m * 60, side="left"))
-            span = max((t_s - h.taken_at[k]) / 60, 1.0)
-            row[f"log_inflow_1plus_{m}"] = math.log1p((in_1plus[s] - in_1plus[k]) / span / 1000)   # kvB per minute
-            row[f"log_inflow_all_{m}"] = math.log1p((in_all[s] - in_all[k]) / span / 1000)
-        row["snapshot_lag_min"] = (ts - t_s) / 60
+        row.update(snapshot_inputs(h, i, s, cum, in_1plus, in_all))
         row["tip_log_thr_abs"] = x[0]
 
         for k in HORIZONS:

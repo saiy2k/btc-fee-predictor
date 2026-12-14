@@ -12,6 +12,7 @@ blocks that arrive while the collector is down get their statistics filled in
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 import time
 import traceback
@@ -22,7 +23,7 @@ from live.db import connect
 from live.scorer import rebuild, score_matured, unscore_from
 from live.sources import Sources
 
-CONTEXT_BLOCKS = 8  # recent blocks kept on record so the averages have data
+CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
 
 
 def log(msg: str) -> None:
@@ -85,7 +86,9 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     store_block(con, src, block, first_seen)
     row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
 
-    snapshot = {"mempool": safe(src.mempool), "mempool_blocks": safe(src.mempool_blocks), "johoe": safe(src.johoe_latest)}
+    johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))
+    johoe_3 = None if johoe_2h is None else json.dumps(json.loads(johoe_2h)[-3:])
+    snapshot = {"mempool": safe(src.mempool), "mempool_blocks": safe(src.mempool_blocks), "johoe": johoe_3}
     con.execute("insert or replace into snapshots values (?,?,?,?,?,?)",
                 (height, block_hash, time.time(), snapshot["mempool"], snapshot["mempool_blocks"], snapshot["johoe"]))
     quotes = {"mempool_precise": safe(src.fees_precise), "mempool_recommended": safe(src.fees_recommended),
@@ -94,7 +97,10 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     recent = con.execute("select height, threshold from blocks where height <= ? order by height desc limit ?",
                          (height, CONTEXT_BLOCKS)).fetchall()
     contiguous = [r for i, r in enumerate(recent) if r["height"] == height - i]
-    inputs = Inputs(height, block_hash, [r["threshold"] for r in reversed(contiguous)], quotes, snapshot)
+    inputs = Inputs(height, block_hash, [r["threshold"] for r in reversed(contiguous)], quotes, snapshot,
+                    blocks=[dict(r) for r in reversed(con.execute(
+                        "select * from blocks where height <= ? and height > ? order by height desc", (height, height - 20)).fetchall())],
+                    johoe_2h=johoe_2h, first_seen=first_seen)
 
     for a in ADAPTERS:
         try:

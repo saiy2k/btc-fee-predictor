@@ -103,15 +103,17 @@ def outcome(bid: np.ndarray, thr: np.ndarray) -> dict:
 Method = Callable[[pd.DataFrame, pd.DataFrame, int], Bids]
 
 
-def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023")):
-    """(week name, train rows, test rows). Train: every row of `eras` whose label is known before the week starts."""
+def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023"), step_days: int = 7):
+    """(week name, train rows, test rows), one per step_days within each week. Train: every row of `eras`
+    whose label is known before the step starts. step_days=1 retrains every day, as a live bidder could."""
     y = f"thr_next{horizon}"
     lab = df[f"label_ts{horizon}"]
-    for name, start in WEEKS:
-        end = start + 7 * DAY
-        test = df[(df.era == "2026") & (df.timestamp >= start) & (df.timestamp < end) & df[y].notna()]
-        train = df[df.era.isin(eras) & (lab >= 0) & (lab < start) & df[y].notna()]
-        yield name, train, test
+    for name, week_start in WEEKS:
+        for start in range(week_start, week_start + 7 * DAY, step_days * DAY):
+            end = min(start + step_days * DAY, week_start + 7 * DAY)
+            test = df[(df.era == "2026") & (df.timestamp >= start) & (df.timestamp < end) & df[y].notna()]
+            train = df[df.era.isin(eras) & (lab >= 0) & (lab < start) & df[y].notna()]
+            yield name, train, test
 
 
 HONEST_LOOKBACK_DAYS = 3
@@ -147,7 +149,7 @@ def honest_bids(bids: Bids, ts: np.ndarray, label_ts: np.ndarray, thr: np.ndarra
 
 
 def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: tuple[str, ...] = ("2026", "2023"),
-        target: float = TARGET) -> pd.DataFrame:
+        target: float = TARGET, step_days: int = 7) -> pd.DataFrame:
     """Score one contestant on every week. Returns one row per week.
 
     matched: knob set inside the week to hit the target exactly.
@@ -157,8 +159,12 @@ def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: 
     df = load_wide() if df is None else df
     y = f"thr_next{horizon}"
     out, all_bids, all_ts, all_lab, all_thr = [], [], [], [], []
-    for name, train, test in folds(df, horizon, eras):
-        bids = method(train, test, horizon)
+    by_week: dict[str, list] = {}
+    for name, train, test in folds(df, horizon, eras, step_days):
+        by_week.setdefault(name, []).append((method(train, test, horizon), test))
+    for name, parts in by_week.items():
+        bids = _stack([b for b, _ in parts])
+        test = pd.concat([t for _, t in parts])
         thr = test[y].to_numpy()
         knob = tune(bids, thr, target)
         matched = outcome(bids.at(knob), thr)
