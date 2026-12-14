@@ -61,6 +61,9 @@ RECIPES: dict[str, dict] = {
     # The wall grid, and 4 extra training bids per row at the walls (whole numbers and just above), so the
     # trees can split between 1.000, 1.005 and 1.01. Chosen without looking at the labels: no bias.
     "r14w": {**_BASE, "grid": "wall", "wall_per_row": 4},
+    "r14w_hl6": {**_BASE, "grid": "wall", "wall_per_row": 4, "half_life": 6.0},
+    "r14w_hl8": {**_BASE, "grid": "wall", "wall_per_row": 4, "half_life": 8.0},
+    "r14wq": {**_BASE, "grid": "wall", "wall_per_row": 4, "features": LIVE_FEATURES + QUEUE_FEATURES},
 }
 
 

@@ -160,3 +160,19 @@ With stage 2 on top, walked forward on 9 and 14 December (145 blocks, knob as in
 The live models switched to r14w at 07:57 UTC (block 980,104 on), stage 2 refitted on top. Both live processes now run under `live/keepalive.sh`, which restarts them if they ever exit.
 
 Two things tried on stage 2 that did not help: separate weights for cheap and dear stretches, and dropping the projected median. The first made log loss worse (next block 0.323 against 0.296); the second was about the same.
+
+### 8. Six more recipes, and how much is luck (08:17 UTC)
+
+Round 1 tried six variants of r14 on the same two yardsticks: the queue inputs from johoe's buckets (q), the regime inputs (r), both (qr), a half-life of 2 or 8 days instead of 4 (hl2, hl8), and a bigger model (big). Round 2 combined the wall grid with the best of them.
+
+The live yardstick turned out too noisy to rank recipes. Against `halfHourFee` it ranged from 10% dearer to 7% cheaper across near-identical recipes, on 192 blocks. So the history decides. Even there, training the same recipe with a different random seed moved its cost by 2 to 5%, so only the average of two seeds is shown here:
+
+| Within | On time | r14 (one seed) | r14w | r14w_hl8 |
+|---|---|---|---|---|
+| 1 block | 85% / 90% | 206.4 / 273.2 | 198.1 / 263.2 | **196.1 / 263.0** |
+| 2 blocks | 90% / 95% | 141.0 / 231.4 | 140.9 / 237.0 | **139.9 / 229.8** |
+| 3 blocks | 90% / 95% | 91.8 / 160.6 | 89.3 / 165.8 | 89.9 / 163.1 |
+
+- The wall grid is the one clear gain.
+- An 8-day half-life (older blocks fade more slowly) adds a little on top, mostly within 2 blocks, and costs nothing beyond noise elsewhere. The live models switched to **r14w_hl8** at 08:17 UTC, from block 980,107 on, with stage 2 refitted on top.
+- Not kept: the regime inputs and the 2-day half-life were worse everywhere. The queue inputs and the bigger model were mixed, and slower.

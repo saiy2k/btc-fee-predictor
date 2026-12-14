@@ -20,7 +20,7 @@ from model_a.duel import RECIPES, grid_of, known_before, train
 from model_a.wide import load_wide
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
-LIVE_RECIPES = {1: "r14w", 2: "r14w", 3: "r14w"}   # r14 until 14 Dec 08:00 UTC (run log, section 7)
+LIVE_RECIPES = {1: "r14w_hl8", 2: "r14w_hl8", 3: "r14w_hl8"}   # r14 until 07:57 UTC 14 Dec, then r14w until 08:20 (run log, section 7)
 SEEDS = (0, 1, 2)
 
 
