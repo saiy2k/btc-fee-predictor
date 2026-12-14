@@ -32,7 +32,7 @@ def compare(methods: dict, horizon: int = 1, ref: str | None = None, tag: str = 
               f"(90% {b['rel_lo']:+.1%} .. {b['rel_hi']:+.1%})")
     if tag:
         RESULTS.mkdir(exist_ok=True)
-        out = {name: {"dev": summary(res, DEV), "weeks": res.drop(columns=["_bid", "_thr", "_ts", "_honest"]).to_dict("records")}
+        out = {name: {"dev": summary(res, DEV), "weeks": res.drop(columns=["_bid", "_thr", "_ts", "_honest", "_honest_curve"]).to_dict("records")}
                for name, res in results.items()}
         (RESULTS / f"{tag}.json").write_text(json.dumps(out, indent=1, default=float))
     return results, table

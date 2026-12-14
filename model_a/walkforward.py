@@ -54,6 +54,12 @@ WEEKS = [(f"W{i}", _utc(d)) for i, d in enumerate(
     ("2026-09-20", "2026-09-27", "2026-10-04", "2026-10-11", "2026-10-18", "2026-10-25", "2026-11-01", "2026-11-08"))]
 DEV = ("W4", "W5", "W6", "W7")
 SWITCH = ("W1", "W2", "W3")
+# The sealed test, for the one look at the end (load_wide(unseal=True)). W7 runs first so the honest knob
+# has its 3 days of history on 15 November; W11 is the partial week up to the end of the sealed data.
+TEST_WEEKS = [("W7", _utc("2026-11-08")), ("W8", _utc("2026-11-15")), ("W9", _utc("2026-11-22")),
+              ("W10", _utc("2026-11-29")), ("W11", _utc("2026-12-06"))]
+TEST = ("W8", "W9", "W10", "W11")
+TEST_END = _utc("2026-12-08") + 10 * 3600 + 50 * 60   # last block of the sealed data, 8 December 10:49 UTC
 
 
 @dataclass
@@ -103,20 +109,24 @@ def outcome(bid: np.ndarray, thr: np.ndarray) -> dict:
 Method = Callable[[pd.DataFrame, pd.DataFrame, int], Bids]
 
 
-def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023"), step_days: int = 7):
+def folds(df: pd.DataFrame, horizon: int, eras: tuple[str, ...] = ("2026", "2023"), step_days: int = 7,
+          weeks: list | None = None, end_ts: int | None = None):
     """(week name, train rows, test rows), one per step_days within each week. Train: every row of `eras`
     whose label is known before the step starts. step_days=1 retrains every day, as a live bidder could."""
     y = f"thr_next{horizon}"
     lab = df[f"label_ts{horizon}"]
-    for name, week_start in WEEKS:
+    for name, week_start in weeks or WEEKS:
         for start in range(week_start, week_start + 7 * DAY, step_days * DAY):
-            end = min(start + step_days * DAY, week_start + 7 * DAY)
+            end = min(start + step_days * DAY, week_start + 7 * DAY, end_ts or 2**62)
             test = df[(df.era == "2026") & (df.timestamp >= start) & (df.timestamp < end) & df[y].notna()]
+            if len(test) == 0:
+                continue
             train = df[df.era.isin(eras) & (lab >= 0) & (lab < start) & df[y].notna()]
             yield name, train, test
 
 
 HONEST_LOOKBACK_DAYS = 3
+HONEST_TARGETS = (0.70, 0.73, 0.76, 0.79, 0.82)
 
 
 def _subset(b: Bids, idx: np.ndarray) -> Bids:
@@ -149,7 +159,7 @@ def honest_bids(bids: Bids, ts: np.ndarray, label_ts: np.ndarray, thr: np.ndarra
 
 
 def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: tuple[str, ...] = ("2026", "2023"),
-        target: float = TARGET, step_days: int = 7) -> pd.DataFrame:
+        target: float = TARGET, step_days: int = 7, weeks: list | None = None, end_ts: int | None = None) -> pd.DataFrame:
     """Score one contestant on every week. Returns one row per week.
 
     matched: knob set inside the week to hit the target exactly.
@@ -160,7 +170,7 @@ def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: 
     y = f"thr_next{horizon}"
     out, all_bids, all_ts, all_lab, all_thr = [], [], [], [], []
     by_week: dict[str, list] = {}
-    for name, train, test in folds(df, horizon, eras, step_days):
+    for name, train, test in folds(df, horizon, eras, step_days, weeks, end_ts):
         by_week.setdefault(name, []).append((method(train, test, horizon), test))
     for name, parts in by_week.items():
         bids = _stack([b for b, _ in parts])
@@ -175,11 +185,12 @@ def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: 
         all_ts.append(test.timestamp.to_numpy())
         all_lab.append(test[f"label_ts{horizon}"].to_numpy())
         all_thr.append(thr)
-    honest = honest_bids(_stack(all_bids), np.concatenate(all_ts), np.concatenate(all_lab), np.concatenate(all_thr),
-                         target)
+    stacked, ts, lab, thr_all = _stack(all_bids), np.concatenate(all_ts), np.concatenate(all_lab), np.concatenate(all_thr)
+    honest = {t: honest_bids(stacked, ts, lab, thr_all, t) for t in sorted({target, *HONEST_TARGETS})}
     pos = 0
     for row in out:
-        h = honest[pos:pos + row["n"]]
+        sl = slice(pos, pos + row["n"])
+        h = honest[target][sl]
         ok = np.isfinite(h)
         if ok.mean() > 0.9:
             o = outcome(h[ok], row["_thr"][ok])
@@ -187,8 +198,30 @@ def run(method: Method, horizon: int = 1, df: pd.DataFrame | None = None, eras: 
         else:
             row.update(honest_on_time=np.nan, honest_cost=np.nan)
         row["_honest"] = h
+        row["_honest_curve"] = {t: v[sl] for t, v in honest.items()}
         pos += row["n"]
     return pd.DataFrame(out)
+
+
+def honest_at(res: pd.DataFrame, weeks: tuple[str, ...], on_time: float = TARGET) -> float:
+    """Honest cost at exactly `on_time`: the honest runs at several targets give (on-time, cost) pairs
+    over these weeks, and the cost is read off that curve. Contestants that land above or below 76% with
+    their daily knob are then compared at the same reliability."""
+    r = res[res.week.isin(weeks)]
+    pts = []
+    for t in r.iloc[0]["_honest_curve"]:
+        bids = np.concatenate([c[t] for c in r._honest_curve])
+        thr = np.concatenate(r._thr.tolist())
+        ok = np.isfinite(bids)
+        if ok.mean() < 0.9:
+            return float("nan")
+        o = outcome(bids[ok], thr[ok])
+        pts.append((o["on_time"], o["cost"]))
+    pts.sort()
+    x, y = np.array(pts).T
+    if not (x[0] <= on_time <= x[-1]):
+        return float("nan")
+    return float(np.interp(on_time, x, y))
 
 
 def summary(res: pd.DataFrame, weeks: tuple[str, ...]) -> dict:
@@ -196,7 +229,8 @@ def summary(res: pd.DataFrame, weeks: tuple[str, ...]) -> dict:
     w = r.n / r.n.sum()
     return {"matched_cost": float((r.matched_cost * w).sum()),
             "honest_on_time": float((r.honest_on_time * w).sum()),
-            "honest_cost": float((r.honest_cost * w).sum())}
+            "honest_cost": float((r.honest_cost * w).sum()),
+            "honest_at_76": honest_at(res, weeks)}
 
 
 def report(results: dict[str, pd.DataFrame], ref: str | None = None) -> pd.DataFrame:
@@ -205,7 +239,8 @@ def report(results: dict[str, pd.DataFrame], ref: str | None = None) -> pd.DataF
     for name, res in results.items():
         d, s = summary(res, DEV), summary(res, SWITCH)
         row = {"contestant": name, "dev_matched": d["matched_cost"], "dev_honest_on_time": d["honest_on_time"],
-               "dev_honest_cost": d["honest_cost"], "switch_matched": s["matched_cost"]}
+               "dev_honest_cost": d["honest_cost"], "dev_honest_at_76": d["honest_at_76"],
+               "switch_matched": s["matched_cost"]}
         for _, r in res.iterrows():
             if r.week != "W0":
                 row[r.week] = r.matched_cost
