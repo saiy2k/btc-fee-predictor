@@ -56,7 +56,6 @@ EXTRA_NAMES = [
     *[f"log_pending_{lv}" for lv in PENDING_LEVELS],
     *[f"log_inflow_1plus_{m}" for m in INFLOW_MIN],
     *[f"log_inflow_all_{m}" for m in INFLOW_MIN],
-    "snapshot_lag_min",
     "tip_log_thr_abs",
     *[f"log_proj_fee_{w}m_abs" for w in (5, 10, 20)],
     "log_inflow_2plus_60", "log_inflow_5plus_60",
@@ -90,6 +89,9 @@ def snapshot_inputs(h: History, i: int, s: int, cum: np.ndarray, in_1plus: np.nd
     t_s = h.taken_at[s]
     for m in INFLOW_MIN:
         k = int(np.searchsorted(h.taken_at, t_s - m * 60, side="left"))
+        if h.taken_at[k] > t_s - m * 60 + 300:         # the feed does not reach back m minutes
+            row[f"log_inflow_1plus_{m}"] = row[f"log_inflow_all_{m}"] = np.nan
+            continue
         span = max((t_s - h.taken_at[k]) / 60, 1.0)
         row[f"log_inflow_1plus_{m}"] = math.log1p((in_1plus[s] - in_1plus[k]) / span / 1000)   # kvB per minute
         row[f"log_inflow_all_{m}"] = math.log1p((in_all[s] - in_all[k]) / span / 1000)
@@ -193,7 +195,9 @@ def build_era(name: str) -> pd.DataFrame:
             if ok:
                 low = float(np.min(thr_all[i + 1:j + 1]))
                 row[f"thr_next{k}"] = low
-                row[f"label_ts{k}"] = int(b["timestamp"][j])
+                # Header times are not in height order, so the label counts as known at the latest
+                # header time from the tip to N+k (found by review, docs/training-log.md section 7).
+                row[f"label_ts{k}"] = int(b["timestamp"][i:j + 1].max())
             else:
                 row[f"thr_next{k}"] = np.nan
                 row[f"label_ts{k}"] = -1

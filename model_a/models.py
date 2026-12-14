@@ -90,7 +90,11 @@ def lgb_quantile_margin(alpha=0.76, features=None, half_life_days=None, era_2023
     return method
 
 
-GRID = np.exp(np.linspace(np.log(0.1), np.log(60.0), 121))   # candidate bids in sat/vB
+# Candidate bids in sat/vB: a log-spaced ladder plus the exact values thresholds often sit on (0.1 floor,
+# whole sat/vB from the 1 sat/vB pile upward). Without exact 1.0 the model's cheapest on-time bid for the
+# most common next threshold was 1.044 (found by review, docs/training-log.md section 7).
+GRID = np.unique(np.round(np.concatenate([np.exp(np.linspace(np.log(0.1), np.log(60.0), 121)), [0.1],
+                                 np.arange(1.0, 11.0), [12.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0]]), 9))
 
 
 def lgb_cdf_curve(features=None, half_life_days=None, era_2023=0.0, params=None, rounds=300, per_row=12, seed=0,

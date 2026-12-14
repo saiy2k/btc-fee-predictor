@@ -89,7 +89,8 @@ def tune(bids: Bids, thr: np.ndarray, target: float = TARGET) -> float:
     if bids.kind == "margin":
         need = np.sort(thr / bids.base)
         k = int(np.ceil(target * len(need))) - 1
-        return float(need[k]) if np.isfinite(need[k]) else float("inf")
+        # one step up, so base * knob cannot round to just under the threshold it was set from
+        return float(np.nextafter(need[k], np.inf)) if np.isfinite(need[k]) else float("inf")
     lo, hi = -12.0, 18.0                     # log of the knob
     if (bids.at(np.exp(hi)) >= thr).mean() < target:
         return float(np.exp(hi))
