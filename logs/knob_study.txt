@@ -1,0 +1,56 @@
+
+next block, dev weeks: model (3939 blocks)
+  outcome        ask 76%: on time 74.2%, cost   88.3, daily sd 0.071, worst day 55% | cost at exactly 76%:  100.2
+  hourly 24h     ask 76%: on time 75.7%, cost   99.4, daily sd 0.046, worst day 62% | cost at exactly 76%:  101.8
+  hourly 72h     ask 76%: on time 74.8%, cost   92.3, daily sd 0.058, worst day 62% | cost at exactly 76%:  101.4
+  self W36       ask 76%: on time 72.5%, cost   84.7, daily sd 0.056, worst day 61% | cost at exactly 76%:  104.5
+  self+fix W36   ask 76%: on time 75.5%, cost  100.6, daily sd 0.050, worst day 65% | cost at exactly 76%:  104.6
+  self W144      ask 76%: on time 72.6%, cost   79.5, daily sd 0.064, worst day 57% | cost at exactly 76%:   99.9
+  self+fix W144  ask 76%: on time 75.4%, cost   96.8, daily sd 0.057, worst day 61% | cost at exactly 76%:  101.1
+
+next block, dev weeks: rule (3939 blocks)
+  outcome        ask 76%: on time 76.3%, cost  116.7, daily sd 0.046, worst day 67% | cost at exactly 76%:  116.2
+  hourly 24h     ask 76%: on time 76.5%, cost  122.0, daily sd 0.025, worst day 72% | cost at exactly 76%:  120.8
+  hourly 72h     ask 76%: on time 76.6%, cost  116.8, daily sd 0.037, worst day 70% | cost at exactly 76%:  115.9
+
+next block, 8-14 Dec: last block (362 blocks)
+  outcome        ask 76%: on time 78.5%, cost  109.1, daily sd 0.117, worst day 52% | cost at exactly 76%:   99.7
+  hourly 24h     ask 76%: on time 80.0%, cost   69.9, daily sd 0.071, worst day 71% | cost at exactly 76%:   67.4
+  hourly 72h     ask 76%: on time 80.2%, cost  105.0, daily sd 0.127, worst day 52% | cost at exactly 76%:   96.4
+
+next block, 8-14 Dec: Model A, next block (362 blocks)
+  outcome        ask 76%: on time 83.7%, cost  145.8, daily sd 0.148, worst day 48% | cost at exactly 76%:   93.9
+  hourly 24h     ask 76%: on time 84.3%, cost   70.8, daily sd 0.079, worst day 73% | cost at exactly 76%:   45.6
+  hourly 72h     ask 76%: on time 81.2%, cost  118.5, daily sd 0.124, worst day 52% | cost at exactly 76%:   82.1
+  self W36       ask 76%: on time 74.6%, cost   91.1, daily sd 0.139, worst day 43% | cost at exactly 76%:  100.4
+  self+fix W36   ask 76%: on time 81.8%, cost  134.9, daily sd 0.116, worst day 57% | cost at exactly 76%:   98.9
+  self W144      ask 76%: on time 79.3%, cost  106.3, daily sd 0.127, worst day 48% | cost at exactly 76%:   91.4
+  self+fix W144  ask 76%: on time 81.5%, cost  130.2, daily sd 0.135, worst day 48% | cost at exactly 76%:   93.5
+
+within 6, dev weeks: model (3934 blocks)
+  outcome        ask 76%: on time 81.0%, cost   20.8, daily sd 0.159, worst day 47% | cost at exactly 76%:   19.1
+  hourly 24h     ask 76%: on time 78.4%, cost   25.3, daily sd 0.112, worst day 50% | cost at exactly 76%:   23.3
+  hourly 72h     ask 76%: on time 80.8%, cost   21.0, daily sd 0.148, worst day 45% | cost at exactly 76%:   19.1
+  self W36       ask 76%: on time 77.3%, cost   25.4, daily sd 0.090, worst day 55% | cost at exactly 76%:   24.8
+  self+fix W36   ask 76%: on time 77.8%, cost   25.6, daily sd 0.097, worst day 55% | cost at exactly 76%:   24.8
+  self W144      ask 76%: on time 79.5%, cost   22.0, daily sd 0.118, worst day 51% | cost at exactly 76%:   20.0
+  self+fix W144  ask 76%: on time 78.9%, cost   21.9, daily sd 0.121, worst day 51% | cost at exactly 76%:   20.1
+
+within 6, dev weeks: rule (3934 blocks)
+  outcome        ask 76%: on time 78.4%, cost   40.9, daily sd 0.078, worst day 62% | cost at exactly 76%:   40.8
+  hourly 24h     ask 76%: on time 75.4%, cost   40.9, daily sd 0.068, worst day 60% | cost at exactly 76%:   41.1
+  hourly 72h     ask 76%: on time 77.8%, cost   40.9, daily sd 0.069, worst day 62% | cost at exactly 76%:   40.8
+
+within 6, 8-14 Dec: lowest of 6 (298 blocks)
+  outcome        ask 76%: on time 78.9%, cost   35.9, daily sd 0.149, worst day 50% | cost at exactly 76%:   35.8
+  hourly 24h     ask 76%: on time 100.0%, cost   35.7, daily sd 0.000, worst day 100% | cost at exactly 76%:   35.2
+  hourly 72h     ask 76%: on time 80.3%, cost   36.3, daily sd 0.162, worst day 50% | cost at exactly 76%:   36.2
+
+within 6, 8-14 Dec: Model A, within 6 (298 blocks)
+  outcome        ask 76%: on time 93.3%, cost   44.7, daily sd 0.175, worst day 50% | cost at exactly 76%:    nan
+  hourly 24h     ask 76%: on time 87.2%, cost   26.6, daily sd 0.112, worst day 76% | cost at exactly 76%:    nan
+  hourly 72h     ask 76%: on time 92.8%, cost   37.3, daily sd 0.155, worst day 58% | cost at exactly 76%:    nan
+  self W36       ask 76%: on time 59.1%, cost   24.4, daily sd 0.369, worst day 0% | cost at exactly 76%:   35.2
+  self+fix W36   ask 76%: on time 85.6%, cost   61.5, daily sd 0.163, worst day 51% | cost at exactly 76%:   57.8
+  self W144      ask 76%: on time 81.2%, cost   33.4, daily sd 0.242, worst day 25% | cost at exactly 76%:   28.7
+  self+fix W144  ask 76%: on time 88.9%, cost   48.9, daily sd 0.110, worst day 67% | cost at exactly 76%:    nan

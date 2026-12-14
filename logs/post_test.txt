@@ -1,0 +1,8 @@
+
+=== after the sealed test, horizon 1: 8 Dec 10:50 - 14 Dec ===
+last block             rows  494  matched  131.0  honest at 76%    nan  |  ask 76.0%: 78.5% for 109.1  ask 77.5%: 81.2% for 122.1
+Model A, next block    rows  494  matched  126.8  honest at 76%    nan  |  ask 76.0%: 83.7% for 145.8  ask 77.5%: 85.4% for 162.5
+
+=== after the sealed test, horizon 6: 8 Dec 10:50 - 14 Dec ===
+lowest of 6            rows  430  matched   59.0  honest at 76%    nan  |  ask 76.0%: 78.9% for 35.9  ask 77.5%: 81.5% for 36.0
+Model A, within 6      rows  430  matched   39.1  honest at 76%    nan  |  ask 76.0%: 93.3% for 44.7  ask 77.5%: 94.0% for 45.6

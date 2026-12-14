@@ -258,3 +258,39 @@ It is cheaper in every week and in 100% of day resamples. The average saving is 
 - The model's honest knob still lands short of 76%. It reached 73.3% here, against about 74.3% on the dev weeks. If you run it with yesterday's knob, you get slightly fewer on-time bids than you asked for. The "read off at 76%" column fixes this for the comparison, but a live user would need a small safety margin on the knob.
 - 29 November to 5 December was an expensive week for everyone (the rule paid 312 sats). The model's biggest saving in sats came there, so the average leans on one week. The day resampling accounts for that, and the win holds in 97% of resamples.
 - The transparency note in section 1 still applies. Before the freeze, two weekly aggregate figures for these weeks were seen once. No choice in sections 2 to 15 used them.
+
+### 17. After the sealed test: a third window and a look at the knob (05:15 UTC)
+
+Two questions, answered without touching the sealed test again. Both use only the dev weeks and the days after the sealed test (8 December 10:50 UTC to 14 December, which no choice ever used).
+
+**A third window: 8 to 14 December** (`experiments/post_test.py`, the frozen contestants unchanged; 494 next-block rows, 430 for 6 blocks):
+
+| | Rule (knob inside the window) | Model A (knob inside the window) |
+|---|---|---|
+| Next block | 131.0 | 126.8 (−3%) |
+| Within 6 blocks | 59.0 | 39.1 (−34%) |
+
+The 6-block model keeps a big lead. The next-block lead is small here. Together with the sealed test's last week (6 December, +3%), the past eight days or so are close to a tie for the next block, against a 14 to 19% lead in the three weeks before. The next-block edge may be fading in December's mix of buses. This is worth watching on the live board.
+
+With the live-style knob (set each morning from the past 3 days), only 362 and 298 of these rows can be scored, because the first days lack history. On those rows:
+
+- Next block: both overshoot 76%. The rule lands at 78.5% for 109.1 sats and Model A at 83.7% for 145.8. Read off at exactly 76%, Model A costs 93.9 against the rule's 99.7 (−6%).
+- Within 6 blocks: Model A overshoots badly (93.3% on time for 44.7 sats, against the rule's 78.9% for 35.9). Even asked for 60%, it lands at 85.6% for 38.1 sats. The rule costs about 36.5 at that reliability. **On these two days, the 6-block model with its live knob was safer but no cheaper.**
+
+**Why: the knob, not the model.** The knob λ is the price on lateness that turns the model's chances into one bid. Its on-time rate depends on the mix of easy blocks (the model is sure the cheap camp will come) and hard ones. When the mix changes from the days the knob was set on, the knob misses: next block 74.2% on dev, 73.3% on the sealed test, 83.7% here; within 6 blocks 81.0%, 72.1% and 93.3%. The rule's margin misses too, but by less.
+
+**Can the knob be set better?** (`experiments/knob_study.py`). The same frozen bids, with the knob set five ways, scored on the dev weeks (3,939 blocks):
+
+| Knob | Next block: on time when asked 76% | Worst day | Cost at exactly 76% | 6 blocks: on time when asked 76% | Cost at exactly 76% |
+|---|---|---|---|---|---|
+| Daily, from the past 3 days (current) | 74.2% | 55% | 100.2 | 81.0% | **19.1** |
+| Hourly, from the past 24 hours | **75.7%** | **62%** | 101.8 | 78.4% | 23.3 |
+| Hourly, from the past 72 hours | 74.8% | 62% | 101.4 | 80.8% | **19.1** |
+| Every block, from the model's own chances over the last 144 blocks | 72.6% | 57% | **99.9** | 79.5% | 20.0 |
+| The same, with a daily correction for overconfidence | 75.4% | 61% | 101.1 | 78.9% | 20.1 |
+
+- No knob is cheaper than the current one at a true 76%. All are within ±2% for the next block, which is the size of seed noise. **The current daily knob stays.**
+- For the next block, the hourly 24-hour knob gives the steadiest service: it lands at 75.7% when asked for 76%, its worst day is 62% instead of 55%, and the day-to-day spread is 4.6 points instead of 7.1. It costs about 1.6% more. This is the one to use if a user cares more about getting the reliability they asked for than about the last sat. It is not on the live board, because it needs 24 hours of stored model curves, which the live board doesn't keep yet.
+- The model's own chances are overconfident at the bid it picks: on dev it expects 78.4% on time and gets 74.2%. Picking the cheapest bid tends to land where the estimated chance happens to be too high (the "optimizer's curse"). A knob that trusts the chances therefore needs a correction, and the correction drifts too.
+- Asking for 77.5% to get a real 76% (the dev-week shortfall) is rejected. The shortfall isn't stable: −1.8 points on dev, −2.7 on the sealed test, +7.7 after it.
+- A first version of the after-test script let its warm-up week overlap the scored days, so some blocks counted twice in the knob's history. It was found and fixed before any of these numbers were written down. The sealed-test verdict was not affected: its weeks don't overlap.

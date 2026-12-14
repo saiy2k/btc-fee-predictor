@@ -1,0 +1,2 @@
+model {'matched_cost': 18.8926202205694, 'honest_on_time': 0.8101169293340111, 'honest_cost': 20.750572552491104, 'honest_at_76': 19.083740527246825}
+rule {'matched_cost': 40.59675852966927, 'honest_on_time': 0.7836807320793087, 'honest_cost': 40.943855246461034, 'honest_at_76': 40.84502875358916}
