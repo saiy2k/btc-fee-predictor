@@ -25,7 +25,8 @@ from live.sources import Sources
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
 REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
-RAW_WAIT = 45        # seconds to wait for a fresh block's effective feerates before bidding
+RAW_WAIT = 150       # seconds to wait for a fresh block's effective feerates before bidding (45 until 14 Dec 2026:
+                     # 2 of 29 blocks still had raw feerates at 52-54 s and the duel models sat out)
 
 
 def log(msg: str) -> None:
@@ -56,6 +57,9 @@ def refresh_recent(con: sqlite3.Connection, src: Sources, tip: int, lookback: in
                         (tip - lookback, tip)).fetchall()
     for r in stale:
         store_block(con, src, src.block(r["hash"]), r["first_seen"])
+        now = con.execute("select fee_source from blocks where height = ?", (r["height"],)).fetchone()
+        if now is not None and now["fee_source"] != "summary-raw" and r["first_seen"]:
+            log(f"  block {r['height']}: effective feerates arrived within {time.time() - r['first_seen']:.0f}s ({now['fee_source']})")
 
 
 def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
@@ -91,7 +95,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
     # Everyone waits together (the quotes below are fetched after), and never past the next block.
     waited = 0.0
     while row["fee_source"] == "summary-raw" and row["tx_count"] > 1 and waited < RAW_WAIT:
-        time.sleep(5)
+        time.sleep(5 if waited < 45 else 15)   # gentler on mempool.space once the usual delay has passed
         waited = time.time() - first_seen
         if src.tip_hash() != block_hash:
             break
