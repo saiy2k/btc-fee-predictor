@@ -149,3 +149,70 @@ The honest score now runs each contestant's daily knob at five targets (70% to 8
 
 - **Projected-queue inputs** (where the 1 MvB cutoff would sit 5, 10 and 20 minutes ahead, plus the arrival rate of 2+ and 5+ sat/vB traffic). They correlate better with an expensive next bus's price than the last price does (0.43 to 0.50 against 0.31), but the model scored −8.6% with them against −7.7% without, which is inside the seed noise. Left out.
 - **Regime inputs.** W7 (8 to 14 November) is the one dev week the model does not win: 175 against 174 sats. After a cheap bus the model there mostly bid about 0.36 sat/vB, inside the middle band that vanished on 18 October, while the rule bid about 0.16. In W7 only 1.8% of next blocks after a cheap bus fell between 0.15 and 0.5 sat/vB, so 0.36 was a bad deal; the model was still half-remembering early October. Giving it the share of cheap and middle-band blocks over the last 1 and 3 days did not fix W7 (−8.5% overall, noise again). It also broke the switch week W2 (204 against 110 sats), because during the switch those inputs took values the model had never seen. Left out. Forgetting faster works better than describing the past.
+
+### 11. How long should the model remember? (rounds 9 and 10)
+
+"Half-life" is how fast old rows fade: with a 4-day half-life, a row from 4 days ago counts half as much as today's, and one from 8 days ago a quarter. With daily retraining (after the review fixes):
+
+| Half-life | Matched cost | vs last block | Honest cost at exactly 76% | vs rule (116.2) |
+|---|---|---|---|---|
+| 14 days (round 6, before the fixes) | 101.2 | −13.7% | | |
+| 7 days | 100.4 | −14.4% | 102.1 | −12.1% |
+| **4 days** | **96.7** | **−17.6%** | **100.2** | **−13.8%** |
+| 3 days | 98.0 | −16.5% | 101.9 | −12.3% |
+| 2 days | 99.2 | −15.4% | 104.0 | −10.5% |
+
+The curve is flat between 3 and 7 days and turns up at 2, so **4 days** is frozen as the setting. With so little memory the model is really learning "how did buses behave over the last few days, given what the queue looks like now". That makes sense in a market that changed character twice in a month. Every row in that table is cheaper than the rule in 100% of the day-resamples.
+
+The live bidder was retrained this way and restarted at 04:08 UTC as `cdf-h1-2026121402-hl4-daily`. Its knob now comes from the last 3 days with each day bid by a model trained only on the days before it, exactly the scoreboard's honest protocol. On those days, both at 76.3% on time: model **64.6 sats**, rule 90.9.
+
+### 12. Within 6 blocks (h6 rounds 1 and 2)
+
+For "confirm within 6 blocks" the bid only has to beat the *cheapest* of the next 6 buses. In the two-camp weeks at least one of 6 buses is cheap 88% of the time, so the cheap camp's exact level (0.12 to 0.15 sat/vB) is what matters. The 6-block grid adds 101 points between 0.10 and 0.20.
+
+| Contestant (dev weeks, 76% on time) | Matched cost | vs lowest of 6 |
+|---|---|---|
+| Last block × margin | 108.9 | |
+| Average of last 6 × margin | 73.7 | |
+| **Lowest of last 6 × margin** (the rule to beat) | **40.6** | |
+| CDF model, weekly retraining, 14-day half-life | 24.9 | −38.7% |
+| CDF model, weekly, 4-day half-life, fine grid | 24.3 | −40.1% |
+| **CDF model, daily, 4-day half-life, fine grid** | **18.9** | **−53.5%** (cheaper in 100% of resamples) |
+
+With weekly retraining the model lost W4, the week of the switch (36.0 against 25.6 sats); retraining daily fixed that (19.2). Its daily knob lands above target: 81% on time, for 20.8 sats against the rule's 40.8 at 76%. The range of honest targets was widened (60% to 82%) so its cost at exactly 76% can be read off in the final run.
+
+A 6-block live model (`cdf-h6-2026121402-hl4-daily`, λ set on the last 3 days: 20.5 against 36.1 sats for the rule, both at 76.5% on time) joined the live board at 04:19 UTC. It races mempool.space `hourFee`, Bitcoin Core's 6-block target and its own rival, `baseline/lowest-6-x-margin` (margin 1.018).
+
+### 13. Two last ideas, no gain (round 11)
+
+With daily retraining and a 4-day half-life (96.7 sats matched, 100.2 honest at 76%):
+
+| Variant | Matched | Honest at 76% |
+|---|---|---|
+| 24 random bids per training row instead of 12 | 101.1 | 102.9 |
+| Average of a fast (4-day) and a slow (14-day) memory | 99.7 | 102.1 |
+
+Neither helps, so the setting stays frozen: **CDF curve, 22 core inputs + queue physics (2-hour feed), 4-day half-life, retrained daily, 3 seeds** (`experiments/final_contestants.py`).
+
+### 14. How far back should the daily knob look?
+
+The frozen model, re-scored with its daily knob set from the last 1 to 7 days (no retraining needed):
+
+| Look back | Model honest at 76% | Rule honest at 76% |
+|---|---|---|
+| 1 day | 105.0 | 120.8 |
+| 2 days | 101.9 | 116.2 |
+| **3 days (the default)** | **100.2** | **116.2** |
+| 5 days | 99.1 | 116.6 |
+| 7 days | 99.3 | 116.2 |
+
+3 to 7 days are all about the same, so the default of 3 stays. Whatever the look-back, the model's daily knob lands about 1.7 points short of 76% (74.2 to 74.4%) while the rule's lands on or just over it. The price of being on time the model needs moves around from day to day more than the rule's margin does, and a knob set on past days misses a little on a new one. That is why the fair honest number is the cost read off at exactly 76%.
+
+### 15. Frozen for the sealed test (04:45 UTC)
+
+`experiments/final_contestants.py`, unchanged from here on:
+
+- Next block: CDF curve, 22 core inputs + queue physics from a 2-hour feed, 4-day half-life, retrained every day, 3 seeds, bid grid with exact 0.1 and whole sat/vB points.
+- Within 6 blocks: the same, with the finer grid between 0.10 and 0.20.
+
+`experiments/final_verdict.py` walks both forward through 15 November to 8 December exactly as on the dev weeks. Each day it trains only on what was known before that day, and the honest knob is re-set every day from the previous 3. The rules get the same treatment.
