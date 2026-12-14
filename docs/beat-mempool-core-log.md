@@ -290,3 +290,38 @@ The 12:20 UTC retrain was the first to include today's blocks. It ran cleanly:
 - **Data:** refreshed to block 980,131.
 - **Stage-1 models:** `cdf-h{1,2,3}-r14w_hl8-202612141210`, about 27,600 rows each.
 - **Stage 2:** refit on 224-227 live tips (`s2-h{k}-202612141222`).
+
+### 14. When mempool.space is slow, the collector rebuilds the fee figures itself (13:00 UTC)
+
+Waiting longer (section 13) was not enough:
+
+- **Block 980,134:** mempool.space's effective figures arrived 25 minutes after the block.
+- **Block 980,135:** still raw after a 160 s wait, so the duel contestants copied their opponents again.
+
+So far the model-only contestants copied their opponents on 6 of the 32 blocks they bid on, and the stage-2 contestants on 4 of 30. Two of the six were at the very start, with raw blocks in the window.
+
+- **Cause:** mempool.space answers from several servers. Some have worked out a new block's effective feerates and some have not, so the same block's summary comes back raw or effective depending on which server replies. Five of the last sixteen summaries were raw again at 12:50 UTC, some of them 30 minutes after the block.
+
+**The fix (commit 0ec2453):** the collector now rebuilds the effective feerates from the block itself, which is public the moment the block is.
+
+- **Fees:** each transaction's fee comes from the block summary, raw or not.
+- **Sizes and links:** each transaction's size, and which earlier transaction in the same block it spends, come from the raw block (about 1.5 MB, under a second to fetch).
+- **Packages:** chosen with the greedy rule a block template uses, the same one mempool.space runs over a mined block's own transactions (`core/effective.py`). Take the transaction whose unmined in-block ancestors have the best combined feerate; all of them get that rate, capped by the rate of any package they depend on.
+
+**Checked against mempool.space's own figures on the 35 blocks from 980,100 that have them:**
+
+- **The cheapest seat:** our 10th percentile was within 0.5% of theirs, and identical on most blocks.
+- **Per transaction:** on most blocks every one of thousands of rates matched exactly.
+- **What's left over:** their servers disagree among themselves, some rounding transaction sizes up and some not, by about the same half percent.
+
+**Where the rebuilt figures are used:**
+
+- **Models only.** They go to a new table, `rebuilt_fees`, and only the models read them, through `collector.model_blocks`.
+- **Scores unchanged.** The blocks table, and so every score, still waits for mempool.space's own figures, exactly as before.
+- **Shorter wait.** The collector now waits only 10 s for mempool.space before rebuilding.
+
+**Tests and deployment:**
+
+- **New tests:** the genesis block's transaction id, segwit sizes and links, the three package cases, and that scores never see rebuilt figures. 71 tests pass.
+- **Dry run:** on a copy of the live database, block 980,135 rebuilt to p10 1.218 (raw 1.205), and all ten duel contestants bid from the model instead of copying.
+- **Deployed:** collector restarted at 12:57 UTC.
