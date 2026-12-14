@@ -294,3 +294,13 @@ With the live-style knob (set each morning from the past 3 days), only 362 and 2
 - The model's own chances are overconfident at the bid it picks: on dev it expects 78.4% on time and gets 74.2%. Picking the cheapest bid tends to land where the estimated chance happens to be too high (the "optimizer's curse"). A knob that trusts the chances therefore needs a correction, and the correction drifts too.
 - Asking for 77.5% to get a real 76% (the dev-week shortfall) is rejected. The shortfall isn't stable: −1.8 points on dev, −2.7 on the sealed test, +7.7 after it.
 - A first version of the after-test script let its warm-up week overlap the scored days, so some blocks counted twice in the knob's history. It was found and fixed before any of these numbers were written down. The sealed-test verdict was not affected: its weeks don't overlap.
+
+**Why the next-block edge is smaller in December** (`experiments/h1_fade.py`, analysis only). Split each bid by whether the last bus was cheap (under 0.3 sat/vB):
+
+| | Dev weeks | 8 to 14 Dec |
+|---|---|---|
+| After a dear bus, the next one was cheap | 35% | 24% |
+| Model minus rule, after a cheap bus (sats per bid, over the whole window) | +15.9 | +18.4 |
+| Model minus rule, after a dear bus | −36.5 | −22.5 |
+
+The model saves money after a *dear* bus. It knows the cheap camp often comes back next time, so it bids lower than "last bus × margin". After a *cheap* bus it pays a little more than the rule, as insurance against a jump to the dear camp. In December, dear buses came in longer runs: after a dear bus, the next one was cheap only 24% of the time instead of 35%. The bet on a cheap bus coming back paid off less, while the insurance cost about the same. Daily retraining will follow this shift if it lasts. The model isn't broken; its main trick has less room to work.
