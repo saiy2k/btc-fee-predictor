@@ -37,6 +37,23 @@ STEP = 6 * 3600
 # On-time rates of the real opponents on the live board (run log, section 2), per horizon.
 TARGETS = {1: (0.75,), 2: (0.90,), 3: (0.83, 0.90)}
 RULES = {"last x m": "thr_last", "lowest of 6 x m": "min6", "median of 6 x m": "med6"}
+# mempool.space never quotes below these (fastestFee 1 sat/vB, halfHourFee 0.5 when the mempool is cheap),
+# so it pays the floor on cheap stretches but is never late to a block whose cheapest seat is at the floor.
+# Each rule is also run with the floor: max(floor, base x m), with m set again to hit the target.
+FLOORS = {1: (1.0,), 2: (), 3: (0.5,)}
+
+
+def tune_floor(base: np.ndarray, floor: float, thr: np.ndarray, target: float) -> float:
+    """The margin m at which max(floor, base x m) is on time `target` of the time (bisection; on-time rises with m)."""
+    ok = np.isfinite(base) & np.isfinite(thr)
+    rate = lambda m: float(np.mean(np.maximum(floor, base[ok] * m) >= thr[ok]))
+    lo, hi = 0.05, 20.0
+    if rate(lo) >= target:
+        return lo
+    for _ in range(60):
+        mid = (lo * hi) ** 0.5
+        lo, hi = (lo, mid) if rate(mid) >= target else (mid, hi)
+    return hi
 
 
 DEFAULT_GRID = "kappa0=2,4,8,16;eta=0.1,0.2,0.4;eps=0,0.01,0.02,0.04;scale=opp,one"
@@ -62,10 +79,15 @@ def one_k(args) -> list[dict]:
     thr, ts, h = df[f"thr_next{k}"].to_numpy(), df.timestamp.to_numpy(), df.height.to_numpy()
     out = []
     for target in TARGETS[k]:
-        for rule, col in RULES.items():
+        for (rule, col), floor in itertools.product(RULES.items(), (None, *FLOORS[k])):
             base = df[col].to_numpy()
-            m = tune(Bids("margin", base=base), thr, target)
-            opp = base * m
+            if floor is None:
+                m = tune(Bids("margin", base=base), thr, target)
+                opp = base * m
+            else:
+                m = tune_floor(base, floor, thr, target)
+                opp = np.maximum(floor, base * m)
+                rule = f"{rule}, floor {floor:g}"
             starts = np.arange(ts[0] // STEP * STEP, ts[-1] - WINDOW, STEP)
             wins = [np.flatnonzero((ts >= s) & (ts < s + WINDOW)) for s in starts]
             wins = [x for x in wins if len(x) > 300]
@@ -98,7 +120,7 @@ def main() -> None:
         print(summary.sort_values(["mean_p_win", "mean_saving"], ascending=False).head(20).round(3).to_string())
         for (k, target, rule), g in df.groupby(["k", "target", "rule"]):
             best = g.sort_values(["p_win", "saving_mean"], ascending=False).iloc[0]
-            print(f"k={k} target {target} {rule:16s} m={best.m:.2f}: best {best.kappa0:g}/{best.eta:g}/{best.eps:g}/{best.scale}"
+            print(f"k={k} target {target} {rule:26s} m={best.m:.2f}: best {best.kappa0:g}/{best.eta:g}/{best.eps:g}/{best.scale}"
                   f" p_win {best.p_win:.2f} saving {best.saving_mean:+.1%} ({int(best.windows)} windows)")
     OUT.mkdir(exist_ok=True)
     (OUT / f"duel_sim_hist_{a.recipe}{a.tag}.json").write_text(json.dumps(rows, indent=1))

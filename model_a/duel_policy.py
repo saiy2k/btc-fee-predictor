@@ -21,7 +21,7 @@ class Duel:
     eta: float = 0.3          # how hard each matured block moves kappa
     eps: float = 0.01         # the lead (per block) we aim to keep over the opponent's on-time count
     clip: float = 3.0         # kappa stays within kappa0 x e^(+-clip)
-    scale: str = "self_g90"   # "self_g90": our own 90% bid; "opp": the opponent's current quote; "one": 1 sat/vB
+    scale: str = "self_g90"   # see scale_of: "opp", "opp^a", "one" or "self_g90"
 
 
 def g_at(grid: np.ndarray, F: np.ndarray, p: float) -> np.ndarray:
@@ -29,6 +29,15 @@ def g_at(grid: np.ndarray, F: np.ndarray, p: float) -> np.ndarray:
     ok = F >= p
     j = np.where(ok.any(axis=1), ok.argmax(axis=1), len(grid) - 1)
     return grid[j]
+
+
+def scale_of(name: str, g90: float, opp: float) -> float:
+    """lam's unit: "opp" the opponent's quote, "opp^a" that quote to the power a (0 < a < 1 sits between
+    "opp" and "one"), "one" 1 sat/vB, "self_g90" our own 90% bid. A missing quote falls back to g90."""
+    o = opp if np.isfinite(opp) else g90
+    if name.startswith("opp^"):
+        return float(o) ** float(name[4:])
+    return {"self_g90": g90, "opp": o, "one": 1.0}[name]
 
 
 def replay(grid: np.ndarray, F: np.ndarray, opp: np.ndarray, thr: np.ndarray, heights: np.ndarray, k: int,
@@ -55,7 +64,7 @@ def replay(grid: np.ndarray, F: np.ndarray, opp: np.ndarray, thr: np.ndarray, he
         pending = still
         e = float(np.clip(pol.eta * (pol.eps * n - s), -pol.clip, pol.clip))
         kappa = pol.kappa0 * math.exp(e)
-        scale = {"self_g90": g90[i], "opp": opp[i] if np.isfinite(opp[i]) else g90[i], "one": 1.0}[pol.scale]
+        scale = scale_of(pol.scale, g90[i], opp[i])
         lam = kappa * scale
         bids[i] = grid[int(np.argmin(grid - lam * F[i]))]
         kap[i] = kappa

@@ -11,8 +11,9 @@ blocks?". A contestant turns that curve into one bid with a policy:
   (sat/vB per unit of chance), is fixed in the JSON.
 * "duel": the same rule, with lam = kappa x scale.
   - scale sets lam's units, so lam follows the fee level: "opp" is the opponent's own quote at this
-    block (read from the same frozen quote the opponent bids with), "self_g90" the cheapest bid the
-    model thinks is on time 90% of the time, "one" is 1 sat/vB.
+    block (read from the same frozen quote the opponent bids with), "opp^a" that quote to the power a
+    (0 < a < 1: between "opp" and "one"), "self_g90" the cheapest bid the model thinks is on time 90%
+    of the time, "one" is 1 sat/vB.
   - kappa follows the duel since `start`. Over the blocks where both our bid and the opponent's are
     scored, S = (our on-time bids) - (theirs). kappa = kappa0 x exp(eta x (eps x n - S)): each block
     where they were on time and we were not raises it, each block the other way round lowers it,
@@ -154,6 +155,14 @@ def g_at(grid: np.ndarray, F: np.ndarray, p: float) -> float:
     return float(grid[ok[0]] if len(ok) else grid[-1])
 
 
+def scale_of(name: str, g90: float, q: float | None) -> float:
+    """lam's unit for a duel policy (module docstring). Without an opponent quote, the model's own 90% bid."""
+    base = q if q else g90
+    if name.startswith("opp^"):
+        return float(base) ** float(name[4:])
+    return {"self_g90": g90, "opp": base, "one": 1.0}[name]
+
+
 def bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str]:
     """The contestant's bid. If the model cannot bid at this block (most often because the newest block's
     fee figures are still raw on mempool.space), a duel contestant bids its opponent's own quote: that
@@ -185,7 +194,7 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
         kappa = pol["kappa0"] * math.exp(expo)
         g90 = g_at(grid, F, 0.9)
         q = opp_quote(x, pol["opponent"])
-        scale = {"self_g90": g90, "opp": q if q else g90, "one": 1.0}[pol.get("scale", "opp")]
+        scale = scale_of(pol.get("scale", "opp"), g90, q)
         lam = kappa * scale
         raw.update({"n": n, "S": s, "kappa": round(kappa, 5), "scale": scale, "opp_quote": q})
     else:

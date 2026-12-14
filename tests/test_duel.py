@@ -42,3 +42,30 @@ def test_strict_line_uses_the_25th_percentile_of_each_block():
         (101, 3_990_000, 3000, 2.0, "api"), (102, 3_990_000, 3000, 1.5, "api"), (103, 3_990_000, 3000, 1.2, "summary-raw")])
     assert strict_min(con, 100, 2) == 1.5
     assert math.isnan(strict_min(con, 100, 3))   # a raw block in the window: not scored
+
+
+def test_scale_of_partial_power():
+    from model_a.duel_policy import scale_of
+    assert scale_of("opp", 2.0, 4.0) == 4.0
+    assert scale_of("one", 2.0, 4.0) == 1.0
+    assert abs(scale_of("opp^0.5", 2.0, 4.0) - 2.0) < 1e-12
+    assert scale_of("opp^0.5", 9.0, float("nan")) == 3.0   # a missing quote falls back to our own 90% bid
+
+
+def test_tune_floor_hits_target():
+    import numpy as np
+    from experiments.duel_sim_hist import tune_floor
+    rng = np.random.default_rng(0)
+    thr = np.exp(rng.normal(0.0, 1.0, 5000))
+    base = thr * np.exp(rng.normal(0.0, 0.3, 5000))
+    m = tune_floor(base, 1.0, thr, 0.8)
+    assert abs(np.mean(np.maximum(1.0, base * m) >= thr) - 0.8) < 0.01
+
+
+def test_live_scale_matches_replay():
+    from live.contestants import scale_of as live_scale
+    from model_a.duel_policy import scale_of
+    for name in ("opp", "opp^0.75", "opp^0.5", "one", "self_g90"):
+        for q in (0.5, 1.0, 2.7):
+            assert abs(live_scale(name, 1.3, q) - scale_of(name, 1.3, q)) < 1e-12
+    assert live_scale("opp^0.75", 1.3, None) == scale_of("opp^0.75", 1.3, float("nan"))
