@@ -549,3 +549,36 @@ In calm hours both hold. Over all live blocks the chances of `duel3` and `duel4`
 
 - **The opponents benefit too.** Their quotes are fetched right after the check, from the same server. So from block 980,311 they come from a good one whenever there is one. That makes them a little harder to beat, which is how it should be.
 - **Bids go out sooner.** In a rehearsal on a copy of the database, all 33 bids were logged 6 seconds after block 980,320 was seen. The live collector, still on the old code, took 15.
+
+### 23. A fifth team: fewer pointless risks (15 December, 20:45 UTC)
+
+**The worry.** The live days mixed busy stretches (the cheapest seat at 1 sat/vB or more) and calm ones. What if the frozen days are only one kind? So I ran three-day races made only of busy stretches (90 blocks to draw from) or only of calm ones (158), with the real quotes. 150 races each, share won:
+
+| Duel | Busy: knob / plan | Calm: knob / plan |
+|---|---|---|
+| `fastestFee` | 33% / 89% | 100% / 100% |
+| `fastestFee` whole numbers | 100% / 100% | 100% / 100% |
+| Core target 2 | 98% / 100% | 74% / 95% |
+| Core target 3 | 100% / 100% | 99% / 100% |
+| `halfHourFee` | 60% / 99% | 100% / 100% |
+
+(Chances as in `duel3/…` and `duel4/…`. With `duel2/…`'s chances the knob does better when busy: 86% and 79% where it has 33% and 60% here.) The knob is not safe when fees stay high. The plan mostly is, with two thin spots: `fastestFee` when busy and Core target 2 when calm.
+
+**Two changes, in `duel5/…`:**
+
+1. **The average of two sets of chances,** `duel2/…`'s and `duel3/…`'s. On about 370 live blocks the average predicts clearly better than `duel2/…`'s and as well as `duel3/…`'s (loss for the next block 3.197, against 3.233 and 3.206; lower is better).
+2. **A dial for how far to stray from the opponent.** Where our bid and theirs are on opposite sides of the cheapest seat, the score moves by one, up or down. If we expect little from that, it is only luck. So the plan may now count a chance we give up as worth a bit more than one we gain (by 0, 10, 20 or 35%), which keeps it near the opponent's bid unless straying clearly pays. It picks the dial the way it picks the price: by replaying the recent blocks.
+
+**What the dial does,** 200 races each, with the averaged chances:
+
+| Duel | Busy, without: won, saving | Busy, with | Calm, without | Calm, with |
+|---|---|---|---|---|
+| `fastestFee` | 97.5%, 3% | 100%, 6% | 100%, 27% | 100%, 29% |
+| `fastestFee` whole numbers | 100%, 15% | 100%, 16% | 100%, 29% | 100%, 30% |
+| Core target 2 | 100%, 16% | 100%, 16% | 98.5%, 20% | 99.5%, 23% |
+| Core target 3 | 100%, 29% | 100%, 30% | 100%, 47% | 100%, 49% |
+| `halfHourFee` | 98%, 7% | 100%, 10% | 100%, 30% | 100%, 33% |
+
+On the two months of history (no stage 2) it won 94.8% instead of 90.7% of the races within 2 blocks, and did not change the others by more than a race in 75.
+
+These are the live blocks I have been looking at for two days, and some of the ideas came from them. The fair test is ahead: `duel5/…` bids live from 15 December 20:33 UTC, in the same rehearsal race as `duel4/…`.

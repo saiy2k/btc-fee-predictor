@@ -21,7 +21,7 @@ from core.threshold import is_full, threshold
 from live.adapters import MAX_HORIZON, REQUOTES, Inputs, current
 from live.db import connect
 from live.scorer import rebuild, score_matured, unscore_from
-from live.sources import Sources
+from live.sources import NoAnswer, Sources
 from model_a import stage2
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
@@ -346,6 +346,8 @@ def run(poll: float, max_blocks: int | None) -> None:
             last_hash, last_height = block["id"], block["height"]
             requote_due = (first_seen + REQUOTE_AFTER, block["height"], block["id"])
             seen_blocks += 1
+        except NoAnswer as e:
+            log(f"no answer, will retry: {e}")
         except Exception:
             log("error, will retry:\n" + traceback.format_exc())
 

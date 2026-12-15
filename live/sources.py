@@ -15,6 +15,9 @@ MEMPOOL = "https://mempool.space"
 ESPLORA = "https://blockstream.info/api"
 JOHOE = "https://johoe.jochen-hoenicke.de/queue/2/2h.js"
 
+class NoAnswer(RuntimeError):
+    """A feed that failed every try."""
+
 
 class Sources:
     """mempool.space runs several servers, each at an address of its own, and they do not always agree or even answer
@@ -60,7 +63,7 @@ class Sources:
                 return r.content
             except httpx.HTTPError as e:
                 last = e
-        raise RuntimeError(f"{url}: {last!r}") from last
+        raise NoAnswer(f"{url}: {last!r}") from last
 
     # --- chain ----------------------------------------------------------------
     def tip_hash(self) -> str:
