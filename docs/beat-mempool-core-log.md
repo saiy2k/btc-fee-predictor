@@ -7,7 +7,12 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 *Updated as the run goes.*
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
-- **Live board:** three teams of five duel contestants bid on every block. `duel/…` is the trained model alone (from block 980,101, 14 December 07:22 UTC). `duel2/…` adds stage 2, which reads mempool.space's projected blocks (from block 980,103). `duel3/…` first averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18). All use the r14w_hl8 models, retrained every 6 hours. Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
+- **Live board:** four teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
+  - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
+  - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
+  - `duel3/…`: averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18);
+  - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). It runs a rehearsal race that ends when the freeze starts.
+- **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
 - **Live so far (14 December 07:20 to 15 December 09:50 UTC, about 148 blocks, not frozen yet):** `duel/…` and `duel2/…` both win all 5 duels. `duel2/…` is on time as often or more and cheaper: `fastestFee` by 27%, whole-number `fastestFee` by 30%, Core target 2 by 51%, Core target 3 by 61%, `halfHourFee` by 21%. Two calm days are not proof: the frozen race decides.
 - **Still to decide (17 December):** which team races in the frozen days, on every live block by then.
@@ -425,7 +430,7 @@ Taken separately, the two halves of those months improve in 17 of 18 cases. The 
 | `fastestFee` whole numbers | 86% | 95% | 9% | 12% |
 | `halfHourFee` | 100% | 100% | 34% | 37% |
 
-Every race lost was lost on cost, never on time: the knob paid too much for reliability, nearly always around 20 to 23 November. That is the next thing to work on.
+Every race lost was lost on cost, never on time: the knob paid too much for reliability. With the formula, 14 of the 15 lost races started between 18 and 23 November. That is the next thing to work on (section 19).
 
 So the gain is clear on history and not proven live: 257 blocks are too few to separate the two. Both teams now bid side by side, and the live blocks until 17 December decide.
 
@@ -440,3 +445,48 @@ So the gain is clear on history and not proven live: 257 blocks are too few to s
 - **Softer scales** (`opp^0.75`, `opp^0.5`): within noise of `opp` again.
 
 **The freeze, rehearsed.** On copies of the live files, the five `final/…` contestants bid with model and stage 2, without a fallback, and matched their running twins exactly. `live/freeze.py` now copies the chosen team's running contestants (`--team duel3`, or one team per horizon), so what is frozen is what has been running.
+
+### 19. A controller that plans for the finish (15 December, 11:00 UTC)
+
+**The problem.** The knob only watches the on-time score. One block behind, and it pays more, whatever that does to the cost. Against the rebuilt `fastestFee` it saves 15% on average; the best fixed price, picked with hindsight, would have saved 24%.
+
+**The new controller.** A driver with a deadline watches the clock *and* the fuel gauge: plenty of fuel, drive faster; running low, slow down. The race plan (`Race` in `model_a/duel_policy.py`) does that with on-time count and cost. At every block:
+
+1. It looks back at the last few hundred blocks (one from 150 blocks ago counts half) and replays them at 81 different prices on lateness.
+2. For each price it works out how the race would finish from here: how far ahead on time and how much cheaper, given the score so far and the blocks left. It corrects for the model's own recent mistakes.
+3. It takes the price with the best chance of winning on both counts. The saving only breaks ties.
+
+**At least as many races won against 22 of 24 opponents.** Two months of three-day races, 186 or 187 per opponent, chances with the queue formula, no stage 2. Against the other two, the plan lost one race in 186 where the knob lost none.
+
+Read these tables with two cautions:
+
+- **The races overlap.** Only about 19 separate three-day stretches fit in the two months, so a gap of one or two points is noise. The clear gains are the extra saving for the next block and the races won within 2 blocks.
+- **I picked the plan's settings on these same races,** 8 variants in the last round alone, so its columns flatter it a little. The live race is the fair test.
+
+| | Races won: knob | Races won: plan | Saving: knob | Saving: plan |
+|---|---|---|---|---|
+| `fastestFee`, rebuilt | 97% | 98% | 15% | 18% |
+| `fastestFee` whole numbers, rebuilt | 95% | 99% | 12% | 16% |
+| `halfHourFee`, rebuilt | 100% | 100% | 37% | 35% |
+| Next block, 6 stand-in rules | 97% | 98% | 29% | 34% |
+| Within 2, 3 stand-in rules | 84% | 91% | 25% | 28% |
+| Within 3, 12 stand-in rules | 93% | 97% | 39% | 39% |
+
+On the live days, with the real quotes and stage 2:
+
+| Duel | 300 simulated races, won: knob / plan | Saving: knob / plan | Live days in order (257 blocks): knob | Same: plan |
+|---|---|---|---|---|
+| `fastestFee` | 100% / 100% | 16% / 19% | 1 ahead, 19% cheaper | 2 ahead, 20% |
+| `fastestFee` whole numbers | 100% / 100% | 22% / 25% | 1 ahead, 20% | 2 ahead, 23% |
+| Core target 2 | 99% / 100% | 19% / 22% | level, 28% | 4 ahead, 28% |
+| Core target 3 | 100% / 100% | 45% / 41% | 4 ahead, 44% | 7 ahead, 36% |
+| `halfHourFee` | 97% / 98% | 17% / 16% | 2 ahead, 11% | 2 ahead, 13% |
+
+**How much luck to expect.** The plan has to guess how far the on-time score can still swing by luck before the finish (`lead_noise`). At 1, about what history shows, it won roughly one more race in 100 than at 0.5 for the next block and within 3, and no more within 2. The price is 1 to 3 points of saving. Winning comes first, so it is 1.
+
+**Two mistakes on the way, both worth remembering:**
+
+- **It gave up.** In the first version, once a win looked unlikely, the small taste for saving took over: it bid the minimum and fell 8 blocks behind `halfHourFee`. Now it maximises the *logarithm* of the win chance, so a losing race stays a race. A test covers it.
+- **Too clever.** Working backwards from the finish, as a chess program does, is better in theory. Here it counted on catching up later, fell behind, and lost most next-block races. Dropped.
+
+**Live since 10:57 UTC.** The live contestant and the simulator run the same planning code. A test feeds blocks through the live database one by one and gets exactly the simulator's bids. `duel4/…` races until 18 December 07:00 UTC, so the freeze starts with one complete rehearsal behind it. (Its first bids, on block 980,270, still used `lead_noise` 0.5; from block 980,271 it is 1.)

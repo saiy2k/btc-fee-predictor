@@ -115,8 +115,7 @@ class Race:
     back: int = 600           # and tips older than this are forgotten
     shrink: float = 200.0     # the model's own error on recent tips counts in full only with many more tips than this
     taste: float = 0.15       # a saving of 100% is worth this much win chance: it decides once the win is safe
-    lead_noise: float = 0.5   # the on-time score's variance, as a share of k x independent blocks': later bids can
-                              # still correct much of what goes wrong, so planning for all of it is overcautious
+    lead_noise: float = 1.0   # the on-time score's variance, in units of k x independent blocks' (history: about 1)
     cost_noise: float = 6.0   # costs come in stretches, so their variance counts this many times
 
 

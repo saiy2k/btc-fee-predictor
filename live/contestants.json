@@ -1,5 +1,5 @@
 {
- "note": "Duel contestants (docs/beat-mempool-core-log.md). Re-read at every block by live/contestants.py. duel/ = stage 1 only; duel2/ = stage 1 sharpened by stage 2 (mempool.space's projected blocks). duel3/ = stage 1 averaged with the queue formula, then its own stage 2 (run log, section 18; from 15 Dec 2026). Knob: kappa0 4 for the next block, 8 within 2-3 blocks; eta 0.4, eps 0.01, scaled by the opponent's quote (run log, section 9; set 14 Dec 08:40 UTC).",
+ "note": "Duel contestants (docs/beat-mempool-core-log.md). Re-read at every block by live/contestants.py. duel/ = stage 1 only; duel2/ = stage 1 sharpened by stage 2 (mempool.space's projected blocks). duel3/ = stage 1 averaged with the queue formula, then its own stage 2 (run log, section 18; from 15 Dec 2026). duel4/ = the same chances as duel3/, priced by a plan for the end of its race (section 19): a rehearsal race until the freeze, 18 Dec 07:00 UTC. Knob: kappa0 4 for the next block, 8 within 2-3 blocks; eta 0.4, eps 0.01, scaled by the opponent's quote (run log, section 9; set 14 Dec 08:40 UTC).",
  "contestants": [
   {
    "name": "duel/h1-vs-fastestFee",
@@ -239,6 +239,131 @@
     "clip": 3.0,
     "scale": "opp",
     "start": 1797329217
+   }
+  },
+  {
+   "name": "duel4/h1-vs-fastestFee",
+   "model": "cdf_h1",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v4",
+   "policy": {
+    "type": "race",
+    "opponent": "mempool.space/fastestFee",
+    "start": 1797332127,
+    "end": 1797577200,
+    "lookback": [
+     "duel4/h1-vs-fastestFee",
+     "duel3/h1-vs-fastestFee",
+     "duel2/h1-vs-fastestFee"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6
+   }
+  },
+  {
+   "name": "duel4/h1-vs-fastestFee-integer",
+   "model": "cdf_h1",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v4",
+   "policy": {
+    "type": "race",
+    "opponent": "mempool.space/fastestFee-integer",
+    "start": 1797332127,
+    "end": 1797577200,
+    "lookback": [
+     "duel4/h1-vs-fastestFee-integer",
+     "duel3/h1-vs-fastestFee-integer",
+     "duel2/h1-vs-fastestFee-integer"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6
+   }
+  },
+  {
+   "name": "duel4/h2-vs-core2",
+   "model": "cdf_h2",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v4",
+   "policy": {
+    "type": "race",
+    "opponent": "bitcoin-core/target-2",
+    "start": 1797332127,
+    "end": 1797577200,
+    "lookback": [
+     "duel4/h2-vs-core2",
+     "duel3/h2-vs-core2",
+     "duel2/h2-vs-core2"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6
+   }
+  },
+  {
+   "name": "duel4/h3-vs-core3",
+   "model": "cdf_h3",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v4",
+   "policy": {
+    "type": "race",
+    "opponent": "bitcoin-core/target-3",
+    "start": 1797332127,
+    "end": 1797577200,
+    "lookback": [
+     "duel4/h3-vs-core3",
+     "duel3/h3-vs-core3",
+     "duel2/h3-vs-core3"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6
+   }
+  },
+  {
+   "name": "duel4/h3-vs-halfHourFee",
+   "model": "cdf_h3",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v4",
+   "policy": {
+    "type": "race",
+    "opponent": "mempool.space/halfHourFee",
+    "start": 1797332127,
+    "end": 1797577200,
+    "lookback": [
+     "duel4/h3-vs-halfHourFee",
+     "duel3/h3-vs-halfHourFee",
+     "duel2/h3-vs-halfHourFee"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6
    }
   }
  ]
