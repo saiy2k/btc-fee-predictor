@@ -126,11 +126,13 @@ def stage2_model(k: int, kind: str = ""):
 
 
 def sharpen(F: np.ndarray, grid: np.ndarray, k: int, x, kind: str = "") -> tuple[np.ndarray, str]:
-    """Stage 2 on top of stage 1, from mempool.space's projected blocks as fetched at this tip."""
+    """Stage 2 on top of stage 1, from mempool.space's projected blocks as fetched at this tip. If they are missing
+    or incomplete, stage 1's chances as they are."""
     from model_a import stage2
-    proj = stage2.projected((x.snapshot or {}).get("mempool_blocks"))
+    snap = x.snapshot or {}
+    proj = stage2.projected(snap.get("mempool_blocks"), snap.get("johoe"))
     if proj is None:
-        raise ValueError("no projected blocks at this tip")
+        return F, "skipped: no complete projection"
     m = stage2_model(k, kind)
     return stage2.apply(m, F, grid, proj, k, m.landings), m.info["version"]
 

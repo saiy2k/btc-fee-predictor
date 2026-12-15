@@ -15,8 +15,18 @@ ESPLORA = "https://blockstream.info/api"
 JOHOE = "https://johoe.jochen-hoenicke.de/queue/2/2h.js"
 
 
+
 class Sources:
+    client: httpx.Client | None = None
+
     def __init__(self) -> None:
+        self.connect()
+
+    def connect(self) -> None:
+        """Start new connections. A connection to mempool.space stays on one of its servers for as long as requests
+        follow within 5 seconds of each other (httpx's default); a new one may reach another server."""
+        if self.client is not None:
+            self.client.close()
         self.client = httpx.Client(timeout=20, headers={"User-Agent": "python-httpx"})
 
     def text(self, url: str, tries: int = 3) -> str:
@@ -89,8 +99,13 @@ class Sources:
     def mempool(self) -> str:
         return self.text(f"{MEMPOOL}/api/mempool")
 
-    def mempool_blocks(self) -> str:
-        return self.text(f"{MEMPOOL}/api/v1/fees/mempool-blocks")
+    def mempool_blocks(self, tries: int = 3) -> str:
+        return self.text(f"{MEMPOOL}/api/v1/fees/mempool-blocks", tries)
+
+    def processed_height(self, tries: int = 3) -> int:
+        """The newest block the server behind this connection has worked into its projected blocks and fee quotes."""
+        d = json.loads(self.text(f"{MEMPOOL}/api/v1/difficulty-adjustment", tries))
+        return int(d["nextRetargetHeight"]) - int(d["remainingBlocks"])
 
     def johoe_latest(self, rows: int = 3) -> str:
         """Newest rows of johoe's feed, the same source and buckets as the training history."""

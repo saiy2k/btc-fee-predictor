@@ -22,9 +22,12 @@ from live.adapters import MAX_HORIZON, REQUOTES, Inputs, current
 from live.db import connect
 from live.scorer import rebuild, score_matured, unscore_from
 from live.sources import Sources
+from model_a import stage2
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
 REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
+SERVER_TRIES = 8     # how many connections to mempool.space to try for a complete, up-to-date projection (about 2 s each)
+SERVER_TIME = 14     # seconds after which no further one is tried
 RAW_WAIT = 0         # seconds to wait for mempool.space's own effective feerates on a fresh block before rebuilding
                      # them from the raw block for the models (until 14 Dec 2026 the models sat out instead, after
                      # waiting 45 s; their figures can take 25 minutes: docs/beat-mempool-core-log.md section 14).
@@ -109,6 +112,43 @@ def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
         store_block(con, src, src.block(src.hash_at(height)), None)
 
 
+def projection(src: Sources, height: int, johoe: str | None) -> str | None:
+    """mempool.space's projected blocks, from a server that has processed block `height` and holds the whole queue.
+
+    Its servers do not always agree: some are a few seconds behind, and one that has just restarted holds only part
+    of the queue (run log, section 22). So the server behind this connection is checked, and if it fails, a new
+    connection may reach another. The quotes fetched next come over the same connection, so the opponents answer from
+    that good server too. If none passes, the most complete up-to-date answer is returned, which stage 2 refuses if it
+    misses much of the queue, or None if every server was behind."""
+    best, best_share, passed_over, started = None, -1.0, [], time.time()
+    for i in range(SERVER_TRIES):
+        if i:
+            if time.time() - started > SERVER_TIME:
+                break
+            src.connect()
+        try:
+            behind = src.processed_height(tries=1) < height
+            raw = src.mempool_blocks(tries=1)
+        except Exception as e:
+            passed_over.append(repr(e))
+            continue
+        if behind:
+            passed_over.append("behind")
+        elif stage2.complete(raw, johoe):
+            best = raw
+            break
+        else:
+            share = stage2.share(raw, johoe)
+            passed_over.append(f"{share:.0%} of the queue")
+            if share > best_share:
+                best, best_share = raw, share
+    else:
+        passed_over.append("no good one found")
+    if passed_over:
+        log(f"  mempool.space servers passed over in {time.time() - started:.0f}s: {', '.join(passed_over)}")
+    return best
+
+
 def safe(fetch) -> str | None:
     try:
         return fetch()
@@ -151,7 +191,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
 
     johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))
     johoe_3 = None if johoe_2h is None else json.dumps(json.loads(johoe_2h)[-3:])
-    snapshot = {"mempool": safe(src.mempool), "mempool_blocks": safe(src.mempool_blocks), "johoe": johoe_3}
+    snapshot = {"mempool": safe(src.mempool), "mempool_blocks": projection(src, height, johoe_3), "johoe": johoe_3}
     con.execute("insert or replace into snapshots values (?,?,?,?,?,?)",
                 (height, block_hash, time.time(), snapshot["mempool"], snapshot["mempool_blocks"], snapshot["johoe"]))
     quotes = {"mempool_precise": safe(src.fees_precise), "mempool_recommended": safe(src.fees_recommended),

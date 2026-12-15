@@ -28,9 +28,31 @@ STEPS = (-0.04, -0.02, 0.0, 0.01, 0.02, 0.04, 0.08, 0.15)
 EPS = 1e-4
 
 
-def projected(raw: str | None) -> dict | None:
-    """The levels stage 2 reads from one mempool-blocks answer: p10 and median of the first 3 blocks."""
-    if not raw:
+COMPLETE = 0.7      # a projection must hold at least this share of johoe's queue
+
+
+def share(raw: str | None, johoe: str | None) -> float | None:
+    """How much of the queue in johoe's newest row a mempool-blocks answer holds. None if either is unreadable.
+
+    Normally 0.94 to 1.05. From 15 December 2026, 14:13 UTC, some of mempool.space's servers had just restarted
+    and answered with a fifth of the queue: their projected blocks were padded with cheaper transactions than
+    blocks really take (run log, section 22)."""
+    try:
+        return sum(b["blockVSize"] for b in json.loads(raw)) / sum(json.loads(johoe)[-1][2])
+    except (TypeError, ValueError, KeyError, IndexError, ZeroDivisionError):
+        return None
+
+
+def complete(raw: str | None, johoe: str | None) -> bool:
+    """Whether a mempool-blocks answer holds (nearly) the whole queue. Without johoe's feed it gets the benefit of the doubt."""
+    s = share(raw, johoe)
+    return raw is not None and (s is None or s >= COMPLETE)
+
+
+def projected(raw: str | None, johoe: str | None = None) -> dict | None:
+    """The levels stage 2 reads from one mempool-blocks answer: p10 and median of the first 3 blocks. None if there
+    is no answer, or it misses much of the queue."""
+    if not raw or not complete(raw, johoe):
         return None
     try:
         b = json.loads(raw)
@@ -48,8 +70,9 @@ def projected(raw: str | None) -> dict | None:
 
 
 def snapshots(con: sqlite3.Connection) -> dict[int, dict]:
-    rows = con.execute("select tip_height, mempool_blocks from snapshots where mempool_blocks is not null")
-    return {h: p for h, raw in rows if (p := projected(raw)) is not None}
+    """Every live tip with a complete projection: {tip: its levels}."""
+    rows = con.execute("select tip_height, mempool_blocks, johoe from snapshots where mempool_blocks is not null")
+    return {h: p for h, raw, johoe in rows if (p := projected(raw, johoe)) is not None}
 
 
 def design(F1: np.ndarray, grid: np.ndarray, proj: dict, k: int) -> np.ndarray:
