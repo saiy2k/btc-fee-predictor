@@ -362,3 +362,21 @@ The rest of the delay comes from mempool.space itself. It often answers a fresh 
 
 - **A manual retrain:** run by hand at 02:09 UTC, on blocks to 980,211, with stage 2 refitted on 271 to 275 tips.
 - **The retrain loop retries:** after a failed run it now tries again every 15 minutes, as long as a retry still ends 15 minutes before the next slot (`live/retrain_loop.py`, four new tests, 75 in all). The loop was restarted.
+
+### 17. A full live day: stage 2 earns its place, the knob stays (15 December, 06:45 UTC)
+
+**The live race since 14 December 07:20 UTC (about 125 blocks per duel):** both teams win all five duels. The model alone is 7% to 63% cheaper, stage 2 17% to 61% cheaper, each on time at least as often. No duel contestant has copied its opponent since the fix of section 14.
+
+**The bootstrap again** (`experiments/duel_sim.py`, as in section 9), now on eight 8-hour pieces of live days instead of five: 300 three-day races per setting, strung together from those pieces.
+
+| Duel (live settings) | Races won, with stage 2 | Saving, with stage 2 | Races won, model alone | Saving, model alone |
+|---|---|---|---|---|
+| `fastestFee` | 100% | 17% | 95% | 11% |
+| `fastestFee` whole numbers | 100% | 21% | 100% | 17% |
+| Core target 2 | 99% | 19% | 100% | 18% |
+| Core target 3 | 100% | 47% | 100% | 35% |
+| `halfHourFee` | 98% | 17% | 26% | -4% |
+
+- **Stage 2 for every horizon.** It decides the `halfHourFee` duel: that estimate sits at 0.5 sat/vB on cheap stretches, where the model alone is too cautious and often buys a bid just above 1 sat/vB instead. mempool.space's projected blocks tell it when a cheap block is likely soon. The simulated stage 2 is fitted on the other days, later ones included, which flatters it. But the live stage 2, fitted only on earlier blocks, shows the same saving against `halfHourFee`: 17%.
+- **The knob stays:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, scale `opp`. The other 35 settings tried (κ0 from a quarter to four times the live value, ε 0 to 0.02, `opp^0.75`, a fixed price) won at most 1 point more races in any duel, which is noise. A fixed price would save 5 to 8 points more on the next-block and 2-block duels on these calm days, but it fell far behind in history's fee spikes (section 11), so `opp` stays.
+- **Not settled yet:** the live days so far are all one kind of market, with cheap blocks and blocks just above 1 sat/vB side by side. The final choice is made on 17 December, on every live day by then.
