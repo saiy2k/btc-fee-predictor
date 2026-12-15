@@ -349,3 +349,16 @@ The rest of the delay comes from mempool.space itself. It often answers a fresh 
 - **Model alone (`duel/…`):** wins all five duels, cheaper by 25% to 40%.
 - **With stage 2 (`duel2/…`):** wins four. Against both `fastestFee`s it is 37 on time against 38, and 46% cheaper. The knob raises κ when it falls behind like this.
 - **What fees did:** the cheapest seat jumped between a cheap camp (0.13 to 0.17 sat/vB) and just above 1 sat/vB (1.001 to 2.0). `fastestFee` sat at 1.0 and missed about one bus in five, each time the seat was above 1, often only by a hair (1.001 to 1.04). Our misses were mostly cheap bids of about 0.2 when the next bus landed above 1.
+
+### 16. A night without network: the retrain now tries again (15 December, 02:15 UTC)
+
+**What happened:**
+
+- **The network failed, not the Mac.** From about 20:30 UTC the Mac's network dropped in and out: lookups of mempool.space failed and connections were reset. From 00:10 to 02:00 UTC it was down completely. The power log shows no sleep.
+- **Nine blocks got no bids:** 980,184, 980,189 and 980,199, which arrived while a poll was failing, and 980,204 to 980,209 during the full outage. They are skipped for every contestant alike: no one bid on them.
+- **The 00:20 UTC retrain failed** at its first step, the data download, and the loop would have waited for the next slot, 06:20 UTC.
+
+**What changed (both done at 02:11 UTC):**
+
+- **A manual retrain:** run by hand at 02:09 UTC, on blocks to 980,211, with stage 2 refitted on 271 to 275 tips.
+- **The retrain loop retries:** after a failed run it now tries again every 15 minutes, as long as a retry still ends 15 minutes before the next slot (`live/retrain_loop.py`, four new tests, 75 in all). The loop was restarted.
