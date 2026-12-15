@@ -84,7 +84,7 @@ def main() -> None:
     since, until = when(a.since), when(a.until)
     con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     specs = [s for s in json.loads(SPECS.read_text())["contestants"]
-             if s["policy"]["type"] == "duel" and s["name"].startswith(a.prefix)]
+             if "opponent" in s["policy"] and s["name"].startswith(a.prefix)]
     out = []
     for s in specs:
         opp = s["policy"]["opponent"]

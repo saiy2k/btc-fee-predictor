@@ -155,6 +155,75 @@ def duel_state(con: sqlite3.Connection, me: str, opponent: str, k: int, start: f
     return int(r[0]), int(r[1])
 
 
+_outlooks: dict[tuple[int, float], tuple | None] = {}
+
+
+def outlook_of(con: sqlite3.Connection, bid_id: int, grid: np.ndarray, power: float) -> tuple | None:
+    """(the opponent's quote, our bid at every price, our expected lead at every price) at a past tip, from the curve
+    logged with that bid. None if it has none (a fallback) or an old grid. Kept in memory: a logged bid never changes."""
+    from model_a.duel_policy import outlook
+    key = (bid_id, power)
+    if key not in _outlooks:
+        if len(_outlooks) > 30_000:
+            _outlooks.clear()
+        raw = json.loads(con.execute("select raw_response from bids where id = ?", (bid_id,)).fetchone()[0])
+        F, q = raw.get("F"), raw.get("opp_quote")
+        if F is None or q is None or len(F) != len(grid):
+            _outlooks[key] = None
+        else:
+            bids, lead = outlook(grid, np.array([F], dtype=float), np.array([q], dtype=float), power)
+            _outlooks[key] = (float(q), bids[0], lead[0])
+    return _outlooks[key]
+
+
+def recent_tips(con: sqlite3.Connection, names: list[str], k: int, tip: int, grid: np.ndarray, pol) -> list[tuple]:
+    """The last pol.back tips before this one that a `names` contestant bid with a curve, oldest first:
+    (height, the lowest threshold within k blocks or NaN while unknown, quote, our bids, expected leads)."""
+    rows = con.execute(f"""
+        select b.id, b.tip_height, b.contestant, s.min_threshold from bids b left join scores s on s.bid_id = b.id
+        where b.contestant in ({",".join("?" * len(names))}) and b.horizon_k = ? and b.status = 'on_time'
+              and b.tip_height >= ? and b.tip_height < ?
+    """, (*names, k, tip - pol.back, tip)).fetchall()
+    out: dict[int, tuple] = {}
+    for bid_id, height, name, low in sorted(rows, key=lambda r: (r[1], names.index(r[2]))):
+        if height not in out and (seen := outlook_of(con, bid_id, grid, pol.power)) is not None:
+            out[height] = (height, math.nan if low is None else low, *seen)
+    return list(out.values())
+
+
+def race_so_far(con: sqlite3.Connection, me: str, opponent: str, k: int, start: float) -> dict:
+    """The race since `start` over the tips both bid: S, our on-time count less theirs; saved and quoted, the sums of
+    (their quote - our bid) and of their quotes; how many bids still wait for their blocks, and the lead those expect."""
+    rows = con.execute("""
+        select m.bid_feerate, o.bid_feerate, sm.on_time - so.on_time, case when sm.bid_id is null then m.raw_response end
+        from bids m join bids o on o.tip_hash = m.tip_hash and o.contestant = ? and o.horizon_k = m.horizon_k
+        left join scores sm on sm.bid_id = m.id left join scores so on so.bid_id = o.id
+        where m.contestant = ? and m.horizon_k = ? and m.bid_at >= ? and m.status = 'on_time' and o.status = 'on_time'
+    """, (opponent, me, k, start)).fetchall()
+    waiting = [json.loads(r[3]).get("expected_lead", 0.0) for r in rows if r[2] is None and r[3]]
+    return {"S": int(sum(r[2] for r in rows if r[2] is not None)), "saved": float(sum(r[1] - r[0] for r in rows)),
+            "quoted": float(sum(r[1] for r in rows)), "waiting": len(waiting), "waiting_lead": float(sum(waiting))}
+
+
+def race_price(con: sqlite3.Connection, spec: dict, k: int, tip: int, now: float, grid: np.ndarray, F: np.ndarray,
+               q: float) -> tuple[float, dict]:
+    """(lam, what to log) for a "race" contestant at this tip."""
+    from model_a.duel_policy import PRICES, Race, chance_at, outlook, plan
+    p = spec["policy"]
+    pol = Race(**{f: type(getattr(Race, f))(p[f]) for f in Race.__dataclass_fields__ if f in p})
+    past = recent_tips(con, p["lookback"], k, tip, grid, pol)
+    bids, lead = outlook(grid, F[None], np.array([q]), pol.power)
+    state = race_so_far(con, spec["name"], p["opponent"], k, float(p["start"]))
+    left = max((float(p["end"]) - now) / 600, 1.0)
+    i, expects = plan(pol, k, np.vstack([r[3] for r in past] + [bids]), np.vstack([r[4] for r in past] + [lead]),
+                      np.array([r[2] for r in past] + [q]), np.array([r[1] for r in past] + [math.nan]),
+                      np.array([tip - r[0] for r in past] + [0]), left, **state)
+    log = {**{n: round(v, 4) for n, v in {**state, **expects}.items()}, "left": round(left, 1), "looked_back": len(past),
+           "opp_quote": q, "expected_lead": round(float(lead[0, i]), 4),
+           "opp_chance": round(float(chance_at(grid, F[None], np.array([q]))[0]), 4)}
+    return float(PRICES[i] * q ** pol.power), log
+
+
 def g_at(grid: np.ndarray, F: np.ndarray, p: float) -> float:
     """Cheapest grid bid with chance at least p (the top of the grid if none)."""
     ok = np.flatnonzero(F >= p)
@@ -171,13 +240,13 @@ def scale_of(name: str, g90: float, q: float | None) -> float:
 
 def bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str]:
     """The contestant's bid. If the model cannot bid at this block (most often because the newest block's
-    fee figures are still raw on mempool.space), a duel contestant bids its opponent's own quote: that
+    fee figures are still raw on mempool.space), a contestant with an opponent bids that opponent's own quote: that
     block is then a tie, so no block is skipped and none is won by the fallback."""
     try:
         return model_bid(spec, x, con)
     except Exception as e:
         pol = spec["policy"]
-        q = opp_quote(x, pol["opponent"]) if pol["type"] == "duel" else None
+        q = opp_quote(x, pol["opponent"]) if "opponent" in pol else None
         if q is None:
             raise
         return q, json.dumps({"fallback": "opponent quote", "error": repr(e)})
@@ -208,6 +277,14 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
         scale = scale_of(pol.get("scale", "opp"), g90, q)
         lam = kappa * scale
         raw.update({"n": n, "S": s, "kappa": round(kappa, 5), "scale": scale, "opp_quote": q})
+    elif pol["type"] == "race":
+        if con is None:
+            raise ValueError("race policy needs the database")
+        q = opp_quote(x, pol["opponent"])
+        if q is None:
+            raise ValueError("no quote from the opponent")
+        lam, log = race_price(con, spec, k, x.tip_height, x.first_seen, grid, F, q)
+        raw.update(log)
     else:
         raise ValueError(f"unknown policy {pol['type']}")
     j = int(np.argmin(grid - lam * F))

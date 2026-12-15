@@ -11,11 +11,13 @@ here the opponents are of two kinds:
   advance over the whole stretch, so it is a little hindsight-tuned, which only makes the rule stronger.
 
 Every 3-day window starting on a 6-hour boundary is one race (they overlap). The duel contestant is
-replayed from a fresh start through each window with each knob setting, on chance curves from the
+replayed from a fresh start through each window with each setting, on chance curves from the
 walked-forward model (stage 1 only: stage 2 needs mempool.space's projections, which history lacks).
-What this measures is the knob's dynamics: does it keep up through spikes and quiet spells?
+What this measures is the policy's dynamics: does it keep up through spikes and quiet spells? A `Race` may also
+look back on the tips before its window (the first windows have few or none).
 
     uv run python -m experiments.duel_sim_hist [--recipe r14w_hl8] [--k 1,2,3] [--opponents rebuilt|rules|all]
+                                               [--grid "kappa0=4;eta=0.4;eps=0.01;scale=opp"] [--races "taste=0.15"]
 """
 
 from __future__ import annotations
@@ -29,10 +31,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from experiments.duel_sim import named, races
 from experiments.mempool_rule import rebuilt
 from experiments.scoreboard2 import END, START
 from model_a.duel import utc, walk
-from model_a.duel_policy import Duel, compare, replay
+from model_a.duel_policy import Duel, Race, compare, outlook, replay, replay_race
 from model_a.walkforward import Bids, tune
 from model_a.wide import load_wide
 
@@ -74,7 +77,7 @@ def policies(grid: str = DEFAULT_GRID) -> list[Duel]:
 
 
 def one_k(args) -> list[dict]:
-    k, recipe, grid_spec, kinds = args
+    k, recipe, grid_spec, race_spec, kinds = args
     w = walk(k, recipe, start=START, end=END)
     df = load_wide(unseal=True)
     df = df[(df.era == "2026") & (df.timestamp >= utc(START)) & (df.timestamp < END)]
@@ -98,15 +101,25 @@ def one_k(args) -> list[dict]:
                 opponents.append((target, f"{rule}, floor {floor:g}", float(m), np.maximum(floor, base * m)))
     starts = np.arange(ts[0] // STEP * STEP, ts[-1] - WINDOW, STEP)
     wins = [np.flatnonzero((ts >= s) & (ts < s + WINDOW)) for s in starts]
-    wins = [x for x in wins if len(x) > 300]
+    starts, wins = zip(*[(s, x) for s, x in zip(starts, wins) if len(x) > 300])
     out = []
     for target, rule, m, opp in opponents:
-        for pol in policies(grid_spec):
-            res = [compare(replay(grid, F[x], opp[x], thr[x], h[x], k, pol)["bid"], opp[x], thr[x]) for x in wins]
+        for pol in policies(grid_spec) + races(race_spec):
+            if isinstance(pol, Race):
+                both = outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power)
+                res = []
+                for s, x in zip(starts, wins):
+                    y = np.r_[np.arange(max(0, x[0] - pol.back), x[0]), x]      # block times are not always in height order
+                    bid = replay_race(pol, k, grid, F[y], opp[y], thr[y], h[y], np.maximum((s + WINDOW - ts[y]) / 600, 1.0),
+                                      first=len(y) - len(x), tables=(both[0][y], both[1][y]))
+                    res.append(compare(bid[-len(x):], opp[x], thr[x]))
+            else:
+                res = [compare(replay(grid, F[x], opp[x], thr[x], h[x], k, pol)["bid"], opp[x], thr[x]) for x in wins]
             out.append({"k": k, "target": target or float(np.mean((opp >= thr)[np.isfinite(opp)])), "rule": rule, "m": m,
-                        **pol.__dict__, "windows": len(wins),
+                        **named(pol), "windows": len(wins),
                         "p_win": float(np.mean([r["wins"] for r in res])),
                         "p_behind": float(np.mean([r["lead"] < 0 for r in res])),
+                        "p_dearer": float(np.mean([r["saving"] <= 0 for r in res])),
                         "saving_mean": float(np.mean([r["saving"] for r in res])),
                         "saving_p10": float(np.quantile([r["saving"] for r in res], 0.1)),
                         "lead_mean": float(np.mean([r["lead"] for r in res])),
@@ -119,22 +132,21 @@ def main() -> None:
     ap.add_argument("--recipe", default="r14w_hl8")
     ap.add_argument("--k", default="1,2,3")
     ap.add_argument("--grid", default=DEFAULT_GRID)
+    ap.add_argument("--races", help='Race settings to try too, e.g. "taste=0.05,0.15" (see experiments.duel_sim.races)')
     ap.add_argument("--opponents", default="all", choices=("all", "rebuilt", "rules"))
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
     ks = [int(x) for x in a.k.split(",")]
     with ProcessPoolExecutor(len(ks)) as ex:
-        rows = [r for part in ex.map(one_k, [(k, a.recipe, a.grid, a.opponents) for k in ks]) for r in part]
+        rows = [r for part in ex.map(one_k, [(k, a.recipe, a.grid, a.races, a.opponents) for k in ks]) for r in part]
     df = pd.DataFrame(rows)
-    key = ["kappa0", "eta", "eps", "scale"]
-    summary = df.groupby(key).agg(min_p_win=("p_win", "min"), mean_p_win=("p_win", "mean"),
-                                  mean_saving=("saving_mean", "mean"), worst_p_behind=("p_behind", "max"))
+    df["setting"] = [f"{r.kappa0:g}/{r.eta:g}/{r.eps:g}/{r.scale}" if r.policy == "duel" else f"race {r.taste:g}/{r.half:g}/{r.power:g}"
+                     for r in df.itertuples()]
     with pd.option_context("display.width", 200):
-        print(summary.sort_values(["mean_p_win", "mean_saving"], ascending=False).head(20).round(3).to_string())
-        for (k, target, rule), g in df.groupby(["k", "target", "rule"]):
-            best = g.sort_values(["p_win", "saving_mean"], ascending=False).iloc[0]
-            print(f"k={k} target {target:.2f} {rule:26s} m={best.m if best.m is not None else 1:.2f}: best {best.kappa0:g}/{best.eta:g}/{best.eps:g}/{best.scale}"
-                  f" p_win {best.p_win:.2f} saving {best.saving_mean:+.1%} ({int(best.windows)} windows)")
+        cols = ["setting", "p_win", "p_behind", "p_dearer", "saving_mean", "saving_p10", "lead_mean"]
+        for (k, target, rule), g in df.groupby(["k", "target", "rule"], sort=False):
+            print(f"\n== within {k}: {rule}, on time {target:.0%} ({int(g.windows.iloc[0])} windows) ==")
+            print(g.sort_values(["p_win", "saving_mean"], ascending=False)[cols].head(12).round(3).to_string(index=False))
     OUT.mkdir(exist_ok=True)
     (OUT / f"duel_sim_hist_{a.recipe}{a.tag}.json").write_text(json.dumps(rows, indent=1))
 

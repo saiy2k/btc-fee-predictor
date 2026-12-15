@@ -1,0 +1,95 @@
+import json
+import math
+
+import numpy as np
+
+from live.contestants import race_price, race_so_far
+from live.db import connect
+from model_a.duel_policy import PRICES, Race, chance_at, outlook, plan, replay_race
+
+GRID = np.round(np.exp(np.linspace(math.log(0.1), math.log(8), 60)), 4)
+
+
+def market(n: int, seed: int = 0):
+    """Curves, quotes and outcomes: cheap blocks at 0.17, dear ones at 1 to 3 sat/vB, each tip with its own odds."""
+    rng = np.random.default_rng(seed)
+    p_cheap = rng.uniform(0.4, 0.95, n)
+    F = np.array([np.where(GRID >= 0.17, p + (1 - p) * np.clip((GRID - 0.9) / 2.1, 0, 1), 0.0) for p in p_cheap]).round(4)
+    thr = np.where(rng.random(n) < p_cheap, 0.17, 0.9 + 2.1 * rng.random(n))
+    q = rng.choice([1.0, 1.5, 2.0], n)
+    return F, q, thr
+
+
+def test_outlook_lists_the_bid_and_the_expected_lead_at_every_price():
+    F, q, _ = market(5)
+    bids, lead = outlook(GRID, F, q, 0.5)
+    assert bids.shape == lead.shape == (5, len(PRICES))
+    assert (np.diff(bids, axis=1) >= 0).all() and (np.diff(lead, axis=1) >= 0).all()      # dearer lateness, higher bids
+    j = 40
+    assert bids[2, j] == GRID[np.argmin(GRID - PRICES[j] * math.sqrt(q[2]) * F[2])]
+    at = lambda g: F[2, np.searchsorted(GRID, g + 1e-9, side="right") - 1]
+    assert math.isclose(lead[2, j], at(bids[2, j]) - at(q[2])) and math.isclose(chance_at(GRID, F, q)[2], at(q[2]))
+
+
+def decide(S=0, saved=0.0, left=200.0, n=200):
+    F, q, thr = market(n)
+    bids, lead = outlook(GRID, F, q, 0.5)
+    thr = np.where(np.arange(n) < n - 1, thr, np.nan)
+    i, log = plan(Race(), 1, bids, lead, q, thr, np.arange(n)[::-1], left, S, saved, 100.0, 0, 0.0)
+    return i, log
+
+
+def test_the_plan_pays_more_when_behind_and_less_when_the_saving_is_thin():
+    prices = [decide(S=s)[0] for s in (-6, -2, 2, 6, 12)]
+    assert prices == sorted(prices, reverse=True) and prices[0] > prices[-1]
+    assert decide(S=0, saved=-120.0)[0] < decide(S=0, saved=0.0)[0]                # dearer than them so far: save
+    assert decide(S=12)[1]["win"] > 0.99 > decide(S=-8, left=20.0)[1]["win"]
+
+
+def test_live_race_bids_are_the_replays(tmp_path):
+    """The live contestant, fed block by block through the database, bids exactly what the simulator's replay bids."""
+    k, n, first = 2, 150, 90
+    F, q, thr_block = market(n + k)
+    low = np.array([min(thr_block[i + 1:i + 1 + k]) for i in range(n)])              # lowest of the next k blocks
+    F, q, pol = F[:n], q[:n], Race(half=40.0, back=70)
+    heights, t0 = 900_000 + np.arange(n), 1_797_000_000
+    left = np.maximum((n - np.arange(n)) * 1.0, 1.0)
+    want = replay_race(pol, k, GRID, F, q, low, heights, left, first=first)
+
+    con = connect(tmp_path / "bids.sqlite")
+    spec = {"name": "duel4/x", "policy": {"type": "race", "opponent": "them", "start": t0 + 600 * first, "end": t0 + 600 * n,
+                                          "lookback": ["duel4/x", "duel3/x"], "half": 40, "back": 70}}
+
+    def put(i, name, bid, raw):
+        con.execute("insert into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
+                    " values (?,?,?,?,?,?,?,?,?)", (int(heights[i]), f"h{i}", name, "v", k, float(bid), t0 + 600 * i + 5, "on_time", json.dumps(raw)))
+
+    got = np.full(n, np.nan)
+    for i in range(n):
+        for bid_id, tip, bid in con.execute("select b.id, b.tip_height, b.bid_feerate from bids b left join scores s on s.bid_id = b.id"
+                                            " where s.bid_id is null and b.tip_height + ? <= ?", (k, int(heights[i]))).fetchall():
+            m = float(low[tip - 900_000])
+            con.execute("insert into scores (bid_id, scored_at, min_threshold, on_time, quoted_cost) values (?,0,?,?,0)", (bid_id, m, int(bid >= m)))
+        put(i, "them", q[i], {})
+        put(i, "duel3/x", 0.5, {"F": F[i].tolist(), "opp_quote": float(q[i])})
+        if i >= first:
+            lam, log = race_price(con, spec, k, int(heights[i]), t0 + 600 * i, GRID, F[i], float(q[i]))
+            got[i] = GRID[np.argmin(GRID - lam * F[i])]
+            put(i, "duel4/x", got[i], {"F": F[i].tolist(), "opp_quote": float(q[i]), "expected_lead": log["expected_lead"]})
+    assert np.allclose(got[first:], want[first:])
+    state = race_so_far(con, "duel4/x", "them", k, t0 + 600 * first)
+    done = np.arange(first, n - k)
+    assert state["S"] == int(sum((want[done] >= low[done]).astype(int) - (q[done] >= low[done]).astype(int)))
+    assert math.isclose(state["saved"], float(np.sum(q[first:] - want[first:]))) and state["waiting"] == k
+
+
+def test_a_fallback_bid_in_the_lookback_is_skipped(tmp_path):
+    from live.contestants import recent_tips
+    con = connect(tmp_path / "bids.sqlite")
+    F, q, _ = market(3)
+    for i, (name, raw) in enumerate([("duel3/x", {"F": F[0].tolist(), "opp_quote": 1.0}), ("duel3/x", {"fallback": "opponent quote"}),
+                                     ("duel2/x", {"F": F[2].tolist(), "opp_quote": 2.0})]):
+        con.execute("insert into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
+                    " values (?,?,?,'v',1,1.0,0,'on_time',?)", (10 + i, f"t{i}", name, json.dumps(raw)))
+    rows = recent_tips(con, ["duel3/x", "duel2/x"], 1, 13, GRID, Race())
+    assert [(r[0], r[2]) for r in rows] == [(10, 1.0), (12, 2.0)] and all(math.isnan(r[1]) for r in rows)

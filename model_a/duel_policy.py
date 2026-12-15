@@ -1,7 +1,11 @@
 """Duel policies: turn a CDF model's curve into one bid per block so that, over a window, we are on
 time at least as often as an opponent while paying less (docs/beat-mempool-core-log.md).
 
-The replay here mirrors live/contestants.py: at tip t the policy only knows the outcomes of tips
+Both put a price on being late and take the cheapest bid worth it at that price. They differ in how they
+set the price: `Duel` is a knob that only reacts to the on-time score so far; `Race` plans for the end of
+a race of known length, on both counts (run log, section 19).
+
+The replays here mirror live/contestants.py: at tip t the policy only knows the outcomes of tips
 whose k following blocks had arrived (s + k <= t), never the current one.
 """
 
@@ -94,3 +98,101 @@ def hindsight_lam(grid: np.ndarray, F: np.ndarray, thr: np.ndarray, on_needed: i
         else:
             lo = mid
     return math.exp(hi)
+
+
+# --- Race: plan for the end --------------------------------------------------------------------------------
+
+PRICES = np.exp(np.linspace(math.log(0.1), math.log(300), 81))     # what a whole unit of on-time chance may cost
+
+
+@dataclass(frozen=True)
+class Race:
+    """At every tip, for each price: look at the recent tips, work out how the race would end at that price, and
+    bid at the one with the best chance of ending on time at least as often as the opponent *and* cheaper. When
+    the saving is safe it buys reliability with it; when the saving is thin it stops overpaying for a lead."""
+    power: float = 0.5        # prices are in units of the opponent's quote ** power
+    half: float = 150.0       # a recent tip's weight halves every `half` blocks
+    back: int = 600           # and tips older than this are forgotten
+    shrink: float = 200.0     # the model's own error on recent tips counts in full only with many more tips than this
+    taste: float = 0.15       # a saving of 100% is worth this much win chance: it decides once the win is safe
+    lead_noise: float = 0.5   # the on-time score's variance, as a share of k x independent blocks': later bids can
+                              # still correct much of what goes wrong, so planning for all of it is overcautious
+    cost_noise: float = 6.0   # costs come in stretches, so their variance counts this many times
+
+
+def chance_at(grid: np.ndarray, F: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """Per tip, the curve's chance that a bid of q is on time."""
+    return F[np.arange(len(q)), np.clip(np.searchsorted(grid, np.asarray(q) + 1e-9, side="right") - 1, 0, None)]
+
+
+def outlook(grid: np.ndarray, F: np.ndarray, q: np.ndarray, power: float) -> tuple[np.ndarray, np.ndarray]:
+    """For every tip (row) and price (column): our bid, and our chance of being on time less the opponent's."""
+    q = np.asarray(q, dtype=float)
+    lam = PRICES[None, :] * q[:, None] ** power
+    bids, chance = np.empty(lam.shape), np.empty(lam.shape)
+    for lo in range(0, len(q), 200):
+        s = slice(lo, lo + 200)
+        j = np.argmin(grid[None, None, :] - lam[s, :, None] * F[s, None, :], axis=2)
+        bids[s], chance[s] = grid[j], np.take_along_axis(F[s], j, axis=1)
+    return bids, chance - chance_at(grid, F, q)[:, None]
+
+
+def _normal_cdf(z: np.ndarray) -> np.ndarray:
+    return np.array([0.5 * math.erfc(-float(v) / math.sqrt(2)) for v in np.clip(z, -8, 8)])
+
+
+def plan(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarray, thr: np.ndarray, age: np.ndarray,
+         left: float, S: float, saved: float, quoted: float, waiting: int, waiting_lead: float) -> tuple[int, dict]:
+    """Which price to bid at now: (index into PRICES, what it expects).
+
+    Rows of bids and lead (see `outlook`), quotes, thr (NaN while unknown) and age (blocks ago) are the recent tips,
+    this one included (age 0). left: blocks left in the race, this one included. So far in the race: S, our on-time
+    count less theirs; saved and quoted, the sums of (their quote - our bid) and of their quotes over every tip bid;
+    waiting bids have no outcome yet and are expected to add waiting_lead to S."""
+    w = 0.5 ** (np.asarray(age, dtype=float) / pol.half)
+    known = np.isfinite(thr)
+    real = (bids[known] >= thr[known, None]).astype(float) - (quotes[known] >= thr[known])[:, None]
+    error = (w[known] @ (real - lead[known])) / (w[known].sum() + pol.shrink)      # the model's, at each price
+    w = w / w.sum()
+    saving = quotes[:, None] - bids
+    per_lead, per_saving, quote = w @ lead + error, w @ saving, float(w @ quotes)
+    spread = np.maximum(w @ np.abs(lead), 0.01)           # a tip moves the score only if one of us is late
+    end_lead = S + waiting_lead + left * per_lead
+    end_saved = saved + left * per_saving
+    z_lead = (end_lead + 0.5) / np.sqrt(pol.lead_noise * k * (left + waiting) * spread + 0.25)   # k: neighbours share blocks
+    z_saved = end_saved / np.sqrt(left * (pol.cost_noise * (w @ (saving - per_saving) ** 2) + (0.02 * quote) ** 2))
+    win = _normal_cdf(z_lead) * _normal_cdf(z_saved)
+    share = end_saved / (quoted + left * quote)
+    i = int(np.argmax(win + pol.taste * share))
+    return i, {"win": float(win[i]), "end_lead": float(end_lead[i]), "end_saving": float(share[i])}
+
+
+def replay_race(pol: Race, k: int, grid: np.ndarray, F: np.ndarray, opp: np.ndarray, thr: np.ndarray, heights: np.ndarray,
+                left: np.ndarray, first: int = 0, tables: tuple | None = None) -> np.ndarray:
+    """Race bids on the tips from position `first` on (in height order); the ones before are only looked back on.
+    left: blocks left in the race at each tip. Tips without a quote are not bid (NaN)."""
+    bids, lead = tables or outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power)
+    out = np.full(len(opp), np.nan)
+    S = saved = quoted = 0.0
+    waiting: list[tuple[int, int]] = []
+    has = np.isfinite(opp)
+    for i in range(first, len(opp)):
+        still = []
+        for j, l in waiting:
+            if heights[j] + k > heights[i]:
+                still.append((j, l))
+            elif np.isfinite(thr[j]):
+                S += float(out[j] >= thr[j]) - float(opp[j] >= thr[j])
+        waiting = still
+        if not has[i]:
+            continue
+        rows = np.arange(max(0, i - pol.back), i + 1)
+        rows = rows[has[rows]]
+        seen = np.where(heights[rows] + k <= heights[i], thr[rows], np.nan)
+        l, _ = plan(pol, k, bids[rows], lead[rows], opp[rows], seen, i - rows, float(left[i]), S, saved, quoted,
+                    len(waiting), sum(lead[j, m] for j, m in waiting))
+        out[i] = bids[i, l]
+        saved += opp[i] - out[i]
+        quoted += opp[i]
+        waiting.append((i, l))
+    return out

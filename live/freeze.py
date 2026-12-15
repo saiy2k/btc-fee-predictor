@@ -7,7 +7,7 @@ live/frozen.json: the git commit everything runs from, the race window, the live
 contestants, so the verdict can be checked against what was frozen. Run it shortly before the start;
 nothing under live/ or model_a/ changes after.
 
-    uv run python -m live.freeze --team duel2                      # or one team per horizon: 1=duel3,2=duel3,3=duel2
+    uv run python -m live.freeze --team duel4                      # or one team per horizon: 1=duel4,2=duel4,3=duel3
         [--start 2026-12-18T07:00] [--end 2026-12-21T07:00]
         [--knobs '{"1": [4, 0.4, 0.01], "2": [8, 0.4, 0.01], "3": [8, 0.4, 0.01]}']      # instead of the team's own
 """
@@ -40,13 +40,17 @@ def teams_of(arg: str) -> dict[int, str]:
     return {int(k): team for k, team in (part.split("=") for part in arg.split(","))}
 
 
-def finals_from(running: list[dict], teams: dict[int, str], start: int, knobs: dict[int, list] | None = None) -> list[dict]:
-    """The verdict's five contestants: copies of the chosen teams' running ones, counting from `start`."""
+def finals_from(running: list[dict], teams: dict[int, str], start: int, end: int,
+                knobs: dict[int, list] | None = None) -> list[dict]:
+    """The verdict's five contestants: copies of the chosen teams' running ones, racing from `start` (to `end`, for a
+    policy that plans for it)."""
     by_name = {c["name"]: c for c in running}
     out = []
     for duel, k in DUELS:
         spec = copy.deepcopy(by_name[f"{teams[k]}/{duel}"])
         spec["name"], spec["tag"], spec["policy"]["start"] = f"final/{duel}", "final", start
+        if "end" in spec["policy"]:
+            spec["policy"]["end"] = end
         if knobs:
             spec["policy"].update(zip(("kappa0", "eta", "eps"), map(float, knobs[k])))
         out.append(spec)
@@ -57,8 +61,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--start", default="2026-12-18T07:00")
     ap.add_argument("--end", default="2026-12-21T07:00")
-    ap.add_argument("--team", required=True, help="duel, duel2 or duel3, or one per horizon: 1=duel3,2=duel3,3=duel2")
-    ap.add_argument("--knobs", help="JSON, per horizon [kappa0, eta, eps], instead of the running team's")
+    ap.add_argument("--team", required=True, help="duel, duel2, duel3 or duel4, or one per horizon: 1=duel4,2=duel4,3=duel3")
+    ap.add_argument("--knobs", help="JSON, per horizon [kappa0, eta, eps], instead of the running team's (duel policies only)")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     knobs = {int(k): v for k, v in json.loads(a.knobs).items()} if a.knobs else None
@@ -73,7 +77,7 @@ def main() -> None:
 
     from model_a.duel_live import LIVE_RECIPES
     d = json.loads(SPECS.read_text())
-    finals = finals_from(d["contestants"], teams_of(a.team), start, knobs)
+    finals = finals_from(d["contestants"], teams_of(a.team), start, end, knobs)
     d["contestants"] = [c for c in d["contestants"] if not c["name"].startswith("final/")] + finals
     record = {"frozen_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "commit": commit,
               "race": {"start": a.start, "end": a.end, "start_epoch": start, "end_epoch": end},
