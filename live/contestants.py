@@ -5,7 +5,10 @@ seed*.txt, retrained daily). Both are re-read at a block whenever their files ha
 retrained model or a new contestant joins on the next block without restarting the collector.
 
 A model answers, for every bid g on its grid, "what is the chance F(g) that g is on time within k
-blocks?". A contestant turns that curve into one bid with a policy:
+blocks?". Two optional steps sharpen that curve: "formula": w averages it with the queue formula's
+(model_a/queue_formula.py, weight w), and "stage2" corrects it with mempool.space's projected blocks
+(true: models/stage2_h{k}.json, fitted on the model alone; "q": models/stage2q_h{k}.json, fitted on the
+model mixed with the formula). A contestant turns the curve into one bid with a policy:
 
 * "lam": bid the grid point that minimises g - lam x F(g). lam, the price put on being on time
   (sat/vB per unit of chance), is fixed in the JSON.
@@ -71,13 +74,16 @@ def model(name: str) -> tuple[dict, list]:
 def model_inputs(x) -> dict:
     """The live inputs for this tip, computed once and shared by every contestant."""
     from live.model_a_adapter import history_from
+    from model_a import queue_formula
     from model_a.wide import live_inputs
     if x.tip_hash not in _inputs_cache:
         if x.johoe_2h is None or x.first_seen is None:
             raise ValueError("no johoe feed or first-seen time")
         h = history_from(x.blocks, json.loads(x.johoe_2h), x.first_seen)
         row = live_inputs(h, x.tip_height)
-        row["_snapshot_at"] = int(h.taken_at[h.snapshot_index(x.tip_height)])
+        s = h.snapshot_index(x.tip_height)
+        row["_snapshot_at"] = int(h.taken_at[s])
+        row["_queue"] = queue_formula.levels(h, h.index(x.tip_height), s)
         _inputs_cache.clear()
         _inputs_cache[x.tip_hash] = row
     return _inputs_cache[x.tip_hash]
@@ -94,28 +100,28 @@ def curve(name: str, x) -> tuple[dict, np.ndarray, np.ndarray]:
     return meta, grid, F
 
 
-_stage2_cache: dict[int, tuple[float, object]] = {}
+_stage2_cache: dict[str, tuple[float, object]] = {}
 
 
-def stage2_model(k: int):
-    """models/stage2_h{k}.json, reloaded when it changes (model_a/stage2_live.py writes it)."""
+def stage2_model(k: int, kind: str = ""):
+    """models/stage2{kind}_h{k}.json, reloaded when it changes (model_a/stage2_live.py writes it)."""
     from model_a import stage2
-    path = MODELS / f"stage2_h{k}.json"
+    path = MODELS / f"stage2{kind}_h{k}.json"
     m = path.stat().st_mtime
-    hit = _stage2_cache.get(k)
+    hit = _stage2_cache.get(path.name)
     if hit is None or hit[0] != m:
-        _stage2_cache[k] = (m, stage2.Saved(json.loads(path.read_text())))
-    return _stage2_cache[k][1]
+        _stage2_cache[path.name] = (m, stage2.Saved(json.loads(path.read_text())))
+    return _stage2_cache[path.name][1]
 
 
-def sharpen(F: np.ndarray, grid: np.ndarray, k: int, x) -> tuple[np.ndarray, str]:
+def sharpen(F: np.ndarray, grid: np.ndarray, k: int, x, kind: str = "") -> tuple[np.ndarray, str]:
     """Stage 2 on top of stage 1, from mempool.space's projected blocks as fetched at this tip."""
     from model_a import stage2
     proj = stage2.projected((x.snapshot or {}).get("mempool_blocks"))
     if proj is None:
         raise ValueError("no projected blocks at this tip")
-    m = stage2_model(k)
-    return stage2.apply(m, F, grid, proj, k), m.info["version"]
+    m = stage2_model(k, kind)
+    return stage2.apply(m, F, grid, proj, k, m.landings), m.info["version"]
 
 
 # Where each opponent's current quote sits in the collector's frozen quotes: (source, key).
@@ -181,15 +187,20 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
     meta, grid, F = curve(spec["model"], x)
     pol = spec["policy"]
     raw: dict = {"model_version": meta["version"]}
+    k = int(meta["horizon"])
+    if spec.get("formula"):
+        from model_a import queue_formula
+        F = queue_formula.mix(F[None], model_inputs(x)["_queue"][None], grid, k, float(spec["formula"]))[0]
+        raw["formula"] = spec["formula"]
     if spec.get("stage2"):
         raw["F1"] = [round(float(v), 4) for v in F]
-        F, raw["stage2_version"] = sharpen(F, grid, int(meta["horizon"]), x)
+        F, raw["stage2_version"] = sharpen(F, grid, k, x, "" if spec["stage2"] is True else spec["stage2"])
     if pol["type"] == "lam":
         lam = float(pol["lam"])
     elif pol["type"] == "duel":
         if con is None:
             raise ValueError("duel policy needs the database")
-        n, s = duel_state(con, spec["name"], pol["opponent"], int(meta["horizon"]), float(pol["start"]))
+        n, s = duel_state(con, spec["name"], pol["opponent"], k, float(pol["start"]))
         expo = float(np.clip(pol["eta"] * (pol["eps"] * n - s), -pol.get("clip", 3.0), pol.get("clip", 3.0)))
         kappa = pol["kappa0"] * math.exp(expo)
         g90 = g_at(grid, F, 0.9)

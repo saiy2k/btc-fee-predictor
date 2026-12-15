@@ -82,8 +82,9 @@ def one_duel(args) -> dict:
     if use_stage2:
         from experiments.stage2_eval import cross_stage2
         from model_a import stage2
+        from model_a.duel import MIXED
         projs = stage2.snapshots(sqlite3.connect(f"file:{db}?mode=ro", uri=True))
-        F = cross_stage2(keep, grid_, F, projs, k)
+        F = cross_stage2(keep, grid_, F, projs, k, land=recipe in MIXED)
     rows = [{"kappa0": p.kappa0, "eta": p.eta, "eps": p.eps, "scale": p.scale,
              **simulate(keep, grid_, F, col, k, p, trials, hours)} for p in policies(grid)]
     return {"opponent": col, "k": k, "recipe": recipe, "stage2": use_stage2, "rows": rows}

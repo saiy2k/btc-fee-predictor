@@ -74,12 +74,54 @@ def fit(X: np.ndarray, y: np.ndarray, w: np.ndarray | None = None, C: float = 1.
     return m
 
 
-def apply(model, F1: np.ndarray, grid: np.ndarray, proj: dict | None, k: int) -> np.ndarray:
-    """Stage-2 chances for one tip, non-decreasing in g. Without a projection, stage 1's chances."""
+def apply(model, F1: np.ndarray, grid: np.ndarray, proj: dict | None, k: int, landings=None) -> np.ndarray:
+    """Stage-2 chances for one tip, non-decreasing in g. Without a projection, stage 1's chances.
+    With `landings` (see `land`), the average of the regression's curve and the landing curve."""
     if model is None or proj is None:
         return F1
     p = model.predict_proba(design(F1, grid, proj, k))[:, 1]
+    if landings is not None and len(landings):
+        p = (p + land(F1, grid, proj, k, landings)) / 2
     return np.maximum.accumulate(p)
+
+
+# --- the landing curve: a second, simpler way to use the projected blocks (run log, section 18) -----------
+# Stage 1 says how likely a cheap block is; if one comes, its cheapest seat lands within a percent or two of
+# the projected block's. So below `split` the curve is stage 1's chance at `split`, spread over prices the
+# way earlier live blocks landed around their projected seat. Nothing is fitted, only remembered.
+
+LAND_WIDTH = 0.0025     # each remembered landing is smeared by a quarter of a percent
+LAND_STRAY = 0.05       # chance kept for landings unlike any seen, spread over +-30%
+CHEAP_TOP = 0.8         # with a projected seat at or above this there is no cheap camp to land in
+
+
+def seat(proj: dict, k: int) -> float:
+    """Cheapest seat of the projected next k blocks."""
+    return min(proj[f"p10_{i}"] for i in range(1, k + 1))
+
+
+def split_of(s: float) -> float:
+    """Prices below this count as the cheap camp when the projected seat is s."""
+    return min(1.25 * s, 0.9)
+
+
+def landing(thr: float, proj: dict, k: int) -> float | None:
+    """log(threshold / projected seat) of a block that came out cheap, or None if it did not."""
+    s = seat(proj, k)
+    return math.log(thr / s) if s < CHEAP_TOP and thr < split_of(s) else None
+
+
+def land(F1: np.ndarray, grid: np.ndarray, proj: dict, k: int, landings) -> np.ndarray:
+    s = seat(proj, k)
+    if s >= CHEAP_TOP:
+        return F1
+    past = np.asarray(landings, dtype=float)
+    below = lambda x: ((1 - LAND_STRAY) * (1 / (1 + np.exp(-np.clip((x[:, None] - past) / LAND_WIDTH, -50, 50)))).mean(axis=1)
+                       + LAND_STRAY * np.clip((x + 0.3) / 0.6, 0, 1))
+    j = int(np.searchsorted(grid, split_of(s)))
+    out = F1.copy()
+    out[:j] = F1[j] * np.clip(below(np.log(grid[:j] / s)) / below(np.log(grid[j:j + 1] / s)), 0, 1)
+    return np.maximum.accumulate(out)
 
 
 # --- live: coefficients saved as JSON, applied with numpy alone ------------------------------------------
@@ -102,6 +144,7 @@ class Saved:
             raise ValueError("stage-2 file was written for other steps")
         self.coef = np.array(d["coef"])
         self.intercept = float(d["intercept"])
+        self.landings = d.get("landings")     # only in the files of teams that average in the landing curve
         self.info = d
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:

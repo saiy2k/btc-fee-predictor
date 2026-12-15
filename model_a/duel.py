@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from core.features import FEATURE_NAMES
+from model_a import queue_formula
 from model_a.models import DEFAULT_LGB, GRID
 from model_a.wide import PENDING_LEVELS, PHYSICS_NAMES, load_wide
 
@@ -68,6 +69,9 @@ RECIPES: dict[str, dict] = {
     # 0.001 steps but uniform samples are too sparse for the trees to split between 0.149 and 0.153.
     "r14wc_hl8": {**_BASE, "grid": "wall", "wall_per_row": 4, "cheap_per_row": 4, "half_life": 8.0},
 }
+# The same trained models, their curves averaged with the queue formula's (model_a/queue_formula.py): no
+# models of their own, only a base recipe and the formula's weight.
+MIXED: dict[str, dict] = {"r14w_hl8_q": {"base": "r14w_hl8", "weight": queue_formula.WEIGHT}}
 
 
 def grid_of(recipe: dict) -> np.ndarray:
@@ -129,11 +133,23 @@ def utc(day: str) -> int:
     return int(dt.datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=dt.UTC).timestamp())
 
 
+def queue_levels(heights: np.ndarray) -> np.ndarray:
+    """queue_formula.levels for each of these 2026 tips, from the tables on disk: (len(heights), 2, edges)."""
+    from model_a.dataset import ERAS, load_history
+    h = load_history(max(ERAS["2026"].start_height, int(np.min(heights)) - 12), None)
+    return np.array([queue_formula.levels(h, h.index(int(x)), h.snapshot_index(int(x))) for x in heights])
+
+
 def walk(k: int, recipe: str = "r14", start: str = "2026-10-18", end: int | None = None, seeds: tuple = (0,),
          df: pd.DataFrame | None = None, cache: bool = True) -> dict:
     """Bid every 2026 row from `start` to `end` with a model retrained at the start of each UTC day.
 
     Returns {"height", "timestamp", "thr" (label), "label_ts", "grid", "F"} as arrays, cached on disk."""
+    if recipe in MIXED:
+        m = MIXED[recipe]
+        w = walk(k, m["base"], start, end, seeds, df, cache)
+        F = queue_formula.mix(w["F"].astype(float), queue_levels(w["height"]), w["grid"], k, m["weight"])
+        return {**w, "F": F.astype(np.float32)}
     df = load_wide(unseal=True) if df is None else df
     rec = RECIPES[recipe]
     df = df[df.era == rec["era"]] if rec.get("era") else df

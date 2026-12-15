@@ -20,6 +20,7 @@ import numpy as np
 from experiments.duel_replay import aligned
 from experiments.opponents import DB, DUELS
 from model_a import stage2
+from model_a.duel import MIXED
 from model_a.duel_policy import Duel, compare, hindsight_lam, replay
 
 
@@ -31,8 +32,19 @@ def pairs(F1, grid, proj, k, thr):
     return X[keep], (grid[keep] >= thr).astype(float)
 
 
-def walk_stage2(keep, grid, F, projs, k, C=1.0):
-    """F2 for every tip whose day has earlier days to learn from; NaN rows elsewhere."""
+def landings_of(keep, rows, projs, k, thr_all):
+    """What stage2.land remembers from these tips: where their cheap blocks landed around the projected seat."""
+    out = []
+    for i in rows:
+        p = projs.get(int(keep.tip_height.iat[i]))
+        if p is not None and np.isfinite(thr_all[i]) and (d := stage2.landing(thr_all[i], p, k)) is not None:
+            out.append(d)
+    return out
+
+
+def walk_stage2(keep, grid, F, projs, k, C=1.0, land=False):
+    """F2 for every tip whose day has earlier days to learn from; NaN rows elsewhere.
+    With land, the regression's curve is averaged with the landing curve, as for the live duel3/ team."""
     F2 = np.full_like(F, np.nan)
     days = sorted(keep.day.unique())
     thr_all = keep[f"min_next_{k}"].to_numpy()
@@ -49,12 +61,13 @@ def walk_stage2(keep, grid, F, projs, k, C=1.0):
         if not Xs:
             continue
         model = stage2.fit(np.vstack(Xs), np.concatenate(ys), C=C)
+        past = landings_of(keep, train_idx, projs, k, thr_all) if land else None
         for i in np.flatnonzero((keep.day == d).to_numpy()):
-            F2[i] = stage2.apply(model, F[i], grid, projs.get(int(keep.tip_height.iat[i])), k)
+            F2[i] = stage2.apply(model, F[i], grid, projs.get(int(keep.tip_height.iat[i])), k, past)
     return F2
 
 
-def cross_stage2(keep, grid, F, projs, k, C=1.0):
+def cross_stage2(keep, grid, F, projs, k, C=1.0, land=False):
     """F2 for every tip, each day's from a stage 2 fitted on all the *other* days (later ones too).
 
     Not a fair test of stage 2 itself (walk_stage2 is), but it gives stage-2 curves on every live day,
@@ -72,8 +85,9 @@ def cross_stage2(keep, grid, F, projs, k, C=1.0):
         if not tr:
             continue
         model = stage2.fit(np.vstack([per_tip[i][0] for i in tr]), np.concatenate([per_tip[i][1] for i in tr]), C=C)
+        past = landings_of(keep, tr, projs, k, thr_all) if land else None
         for i in np.flatnonzero(day == d):
-            F2[i] = stage2.apply(model, F[i], grid, projs.get(int(keep.tip_height.iat[i])), k)
+            F2[i] = stage2.apply(model, F[i], grid, projs.get(int(keep.tip_height.iat[i])), k, past)
     return F2
 
 
@@ -98,10 +112,10 @@ def main() -> None:
     a = ap.parse_args()
     con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
     projs = stage2.snapshots(con)
-    pol = Duel(kappa0=8.0, eta=0.3, eps=0.02, scale="opp")
     for k in (1, 2, 3):
+        pol = Duel(kappa0=4.0 if k == 1 else 8.0, eta=0.4, eps=0.01, scale="opp")      # the live knob
         keep, grid, F = aligned(k, a.recipe, (0,), a.db)
-        F2 = walk_stage2(keep, grid, F, projs, k, a.C)
+        F2 = walk_stage2(keep, grid, F, projs, k, a.C, land=a.recipe in MIXED)
         ok = np.isfinite(F2).all(axis=1)
         thr = keep[f"min_next_{k}"].to_numpy()
         mask = (F > 0.02) & (F < 0.995)
