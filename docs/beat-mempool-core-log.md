@@ -489,4 +489,19 @@ On the live days, with the real quotes and stage 2:
 - **It gave up.** In the first version, once a win looked unlikely, the small taste for saving took over: it bid the minimum and fell 8 blocks behind `halfHourFee`. Now it maximises the *logarithm* of the win chance, so a losing race stays a race. A test covers it.
 - **Too clever.** Working backwards from the finish, as a chess program does, is better in theory. Here it counted on catching up later, fell behind, and lost most next-block races. Dropped.
 
+**A trick I left out.** Once ahead on both counts, copying the opponent's quote for the rest of the race would lock the win in. That would say nothing about our predictions, so the plan always bids our own price. (Copying stays the emergency fallback when the model cannot bid; the standings count every one.) The three teams without a finish line keep bidding through the frozen days and will be reported next to the verdict.
+
 **Live since 10:57 UTC.** The live contestant and the simulator run the same planning code. A test feeds blocks through the live database one by one and gets exactly the simulator's bids. `duel4/…` races until 18 December 07:00 UTC, so the freeze starts with one complete rehearsal behind it. (Its first bids, on block 980,270, still used `lead_noise` 0.5; from block 980,271 it is 1.)
+
+### 20. How much is left to gain from better chances? Little (15 December, 11:40 UTC)
+
+The queue formula assumes transactions keep arriving as fast as over the last hour. Would a smarter forecast help? Before building one, I gave the formula the arrivals that *really* followed, which no live forecast can beat (`experiments/arrivals_oracle.py`, two months of blocks, same 60/40 mix).
+
+| Cost at the same on-time rate, against the live formula | 85% on time | 90% on time | 95% on time |
+|---|---|---|---|
+| Next block, perfect forecast | 1-4% less | 4-6% less | |
+| Within 2, perfect forecast | 1-2% less | 5-6% less | 5-8% less |
+| Within 3, perfect forecast | 0-2% less | 1% less | 7-9% less |
+| Other windows (last 30, 120 or 180 minutes), any horizon | within 1% | within 3% | within 2% |
+
+Giving the perfect forecast more weight in the mix raises the gain to 11% at most. A real forecast would get only part of that, so I am not building one. What remains is mostly the luck of when the next block is found, which nobody can predict.
