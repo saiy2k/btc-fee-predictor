@@ -69,7 +69,7 @@ def design(F1: np.ndarray, grid: np.ndarray, proj: dict, k: int) -> np.ndarray:
 
 def fit(X: np.ndarray, y: np.ndarray, w: np.ndarray | None = None, C: float = 1.0):
     from sklearn.linear_model import LogisticRegression
-    m = LogisticRegression(C=C, max_iter=2000)
+    m = LogisticRegression(alpha=1 / C, max_iter=2000)
     m.fit(X, y, sample_weight=w)
     return m
 

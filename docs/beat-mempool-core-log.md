@@ -14,7 +14,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). It runs a rehearsal race that ends when the freeze starts.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 15 December 09:50 UTC, about 148 blocks, not frozen yet):** `duel/…` and `duel2/…` both win all 5 duels. `duel2/…` is on time as often or more and cheaper: `fastestFee` by 27%, whole-number `fastestFee` by 30%, Core target 2 by 51%, Core target 3 by 61%, `halfHourFee` by 21%. Two calm days are not proof: the frozen race decides.
+- **Live so far (14 December 07:20 to 15 December 13:00 UTC, about 159 blocks, not frozen yet):** `duel/…` and `duel2/…` both win all 5 duels. `duel2/…` is on time one or two blocks more often in each, and cheaper: `fastestFee` by 24%, whole-number `fastestFee` by 29%, Core target 2 by 48%, Core target 3 by 58%, `halfHourFee` by 19%. `duel3/…` and `duel4/…` have too few blocks to judge. The frozen race decides.
 - **Still to decide (17 December):** which team races in the frozen days, on every live block by then.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
@@ -505,3 +505,31 @@ The queue formula assumes transactions keep arriving as fast as over the last ho
 | Other windows (last 30, 120 or 180 minutes), any horizon | within 1% | within 3% | within 2% |
 
 Giving the perfect forecast more weight in the mix raises the gain to 11% at most. A real forecast would get only part of that, so I am not building one. What remains is mostly the luck of when the next block is found, which nobody can predict.
+
+### 21. Safety checks, and the verdict written in advance (15 December, 13:20 UTC)
+
+**Every retrain must now pass three checks before it goes live** (`model_a/gate.py`). The models are refitted every six hours with nobody watching. If the new data were damaged, every team would bid with the result for six hours.
+
+1. The newest blocks' outcomes must match what the collector recorded itself. Normally none is even 1% off (341 blocks).
+2. The newest blocks' inputs must not stand still, as they do when a feed comes back empty. Normally at most 8 of the 28 do.
+3. On those blocks the new model must be no worse than the live one. In 160 test retrains, through both fee shifts of the autumn, it was at most 1.6% worse. The limit is 2%.
+
+On a copy of the real data, a healthy retrain passed and all three kinds of damage I tried were refused. After a refusal the live model keeps bidding, and the loop tries again 15 minutes later. Likewise, if a model file cannot be read, the collector keeps the last good one.
+
+My first idea was wrong: refuse a model whose chances *move* too far. In October's fee shift, healthy retrains moved as far as damaged ones. That check would have blocked fresh models exactly when they mattered most.
+
+**The verdict is written before the race.** `experiments/verdict.py` turns the frozen race into tables for this log. The five duels by the agreed rule come first and decide. Then come the harder tests (their quote a minute later, the stricter line, day by day), the other teams and the simplest rules. It is committed before the start, so the way of judging cannot drift with the result.
+
+**Whose chances hold in busy hours?** Bids picked for about a 90% chance, with fees above their floor (about 90 live blocks, each day judged by models fitted on earlier days):
+
+| Claimed → came true | Next block | Within 2 | Within 3 |
+|---|---|---|---|
+| `duel2` | 91% → 78% | 92% → 87% | 93% → 83% |
+| `duel3`, `duel4` | 91% → 89% | 91% → 89% | 92% → 91% |
+
+In calm hours both hold. Over all live blocks the chances of `duel3` and `duel4` also score better (log loss 3.10 against 3.15, 2.21 against 2.29, 1.67 against 1.79), though only the last gap is clear of noise. That speaks for them in the final choice.
+
+**Tried, no gain:**
+
+- **Finer price steps.** Dropping every second price changed the cost by at most 1.6%, so adding more would not help.
+- **Switching stage 2 off** for dear blocks or in busy hours: no better overall.

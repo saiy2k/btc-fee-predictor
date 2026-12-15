@@ -45,32 +45,39 @@ def strict_min(con: sqlite3.Connection, tip: int, k: int) -> float:
     return min(threshold(r[0], r[1], r[2], r[3]) for r in rows)
 
 
-def duel(con: sqlite3.Connection, me: str, opponent: str, since: float, until: float | None) -> dict:
+def pairs(con: sqlite3.Connection, me: str, opponent: str, since: float, until: float | None) -> list[dict]:
+    """Every tip both sides bid since the moment, once its blocks are in: both bids, whether each was on time, and the
+    stricter line (NaN if unknown)."""
     rows = con.execute("""
-        select m.tip_height, m.horizon_k, m.bid_feerate as ours, o.bid_feerate as theirs, sm.on_time as ours_on,
-               so.on_time as theirs_on, m.raw_response as raw
+        select m.tip_height, m.horizon_k, m.bid_at, m.bid_feerate, o.bid_feerate, sm.on_time, so.on_time, m.raw_response
         from bids m join scores sm on sm.bid_id = m.id
         join bids o on o.tip_hash = m.tip_hash and o.contestant = ? and o.horizon_k = m.horizon_k
         join scores so on so.bid_id = o.id
         where m.contestant = ? and m.bid_at >= ? and m.bid_at < ?
         order by m.tip_height
     """, (opponent, me, since, until or 1e18)).fetchall()
+    return [{"tip": r[0], "at": r[2], "ours": r[3], "theirs": r[4], "ours_on": r[5], "theirs_on": r[6],
+             "strict": strict_min(con, r[0], r[1]), "fallback": bool(r[7]) and "fallback" in r[7]} for r in rows]
+
+
+def tally(rows: list[dict]) -> dict:
+    """The verdict rule on these pairs, and the same on-time counts by the stricter line."""
     n = len(rows)
     if not n:
         return {"n": 0}
-    ours_on = sum(r[4] for r in rows)
-    theirs_on = sum(r[5] for r in rows)
-    ours_cost = sum(r[2] for r in rows) / n * TX_VSIZE
-    theirs_cost = sum(r[3] for r in rows) / n * TX_VSIZE
-    strict = [(r[2], r[3], strict_min(con, r[0], r[1])) for r in rows]
-    strict = [s for s in strict if math.isfinite(s[2])]
-    fallbacks = sum(1 for r in rows if r[6] and "fallback" in r[6])
+    ours_on, theirs_on = sum(r["ours_on"] for r in rows), sum(r["theirs_on"] for r in rows)
+    ours_cost, theirs_cost = (sum(r[s] for r in rows) / n * TX_VSIZE for s in ("ours", "theirs"))
+    strict = [r for r in rows if math.isfinite(r["strict"])]
     return {"n": n, "ours_on": ours_on, "theirs_on": theirs_on, "lead": ours_on - theirs_on,
             "ours_cost": round(ours_cost, 1), "theirs_cost": round(theirs_cost, 1),
             "saving": round(1 - ours_cost / theirs_cost, 4) if theirs_cost else None,
-            "wins": ours_on >= theirs_on and ours_cost < theirs_cost, "fallbacks": fallbacks,
-            "strict_n": len(strict), "strict_ours_on": sum(a >= t for a, _, t in strict),
-            "strict_theirs_on": sum(b >= t for _, b, t in strict)}
+            "wins": ours_on >= theirs_on and ours_cost < theirs_cost, "fallbacks": sum(r["fallback"] for r in rows),
+            "strict_n": len(strict), "strict_ours_on": sum(r["ours"] >= r["strict"] for r in strict),
+            "strict_theirs_on": sum(r["theirs"] >= r["strict"] for r in strict)}
+
+
+def duel(con: sqlite3.Connection, me: str, opponent: str, since: float, until: float | None) -> dict:
+    return tally(pairs(con, me, opponent, since, until))
 
 
 def main() -> None:

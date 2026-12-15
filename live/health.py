@@ -55,8 +55,11 @@ def main() -> None:
     meta = {k: json.loads((ROOT / "models" / f"cdf_h{k}" / "meta.json").read_text())["version"] for k in (1, 2, 3)}
     s2 = {k: json.loads((ROOT / "models" / f"stage2_h{k}.json").read_text()).get("version") for k in (1, 2, 3)}
     print("models:", meta, "| stage 2:", s2)
-    tail = (ROOT / "logs" / "retrain.log").read_text().strip().splitlines()[-4:]
-    print("retrain log:", *[f"   {ln}" for ln in tail], sep="\n")
+    log = (ROOT / "logs" / "retrain.log").read_text().strip().splitlines()
+    print("retrain log:", *[f"   {ln}" for ln in log[-4:]], sep="\n")
+    refused = [ln for ln in log[-150:] if "Refused" in ln]      # model_a/gate.py; about the last day
+    if refused:
+        print("retrains refused, live model kept:", *[f"   {ln}" for ln in refused], sep="\n")
     since = a.since or str(int(day))
     print(f"standings since {since}:")
     sys.stdout.flush()

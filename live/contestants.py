@@ -59,16 +59,21 @@ def specs() -> list[dict]:
 
 
 def model(name: str) -> tuple[dict, list]:
-    """(meta, boosters) for models/<name>/, reloaded when meta.json changes (it is written last)."""
+    """(meta, boosters) for models/<name>/, reloaded when meta.json changes (it is written last). If the new files
+    cannot be read, the last good model keeps bidding."""
     import lightgbm as lgb
     d = MODELS / name
-    m = (d / "meta.json").stat().st_mtime
     hit = _model_cache.get(name)
-    if hit is None or hit[0] != m:
-        meta = json.loads((d / "meta.json").read_text())
-        boosters = [lgb.Booster(model_file=str(d / f)) for f in meta["seed_files"]]
-        _model_cache[name] = (m, meta, boosters)
-    return _model_cache[name][1], _model_cache[name][2]
+    try:
+        m = (d / "meta.json").stat().st_mtime
+        if hit is None or hit[0] != m:
+            meta = json.loads((d / "meta.json").read_text())
+            hit = _model_cache[name] = (m, meta, [lgb.Booster(model_file=str(d / f)) for f in meta["seed_files"]])
+    except Exception as e:
+        if hit is None:
+            raise
+        print(f"models/{name}: cannot load the new files, still using {hit[1].get('version')}: {e!r}", flush=True)
+    return hit[1], hit[2]
 
 
 def model_inputs(x) -> dict:
@@ -104,14 +109,20 @@ _stage2_cache: dict[str, tuple[float, object]] = {}
 
 
 def stage2_model(k: int, kind: str = ""):
-    """models/stage2{kind}_h{k}.json, reloaded when it changes (model_a/stage2_live.py writes it)."""
+    """models/stage2{kind}_h{k}.json, reloaded when it changes (model_a/stage2_live.py writes it). If the new file
+    cannot be read, the last good one stays in use."""
     from model_a import stage2
     path = MODELS / f"stage2{kind}_h{k}.json"
-    m = path.stat().st_mtime
     hit = _stage2_cache.get(path.name)
-    if hit is None or hit[0] != m:
-        _stage2_cache[path.name] = (m, stage2.Saved(json.loads(path.read_text())))
-    return _stage2_cache[path.name][1]
+    try:
+        m = path.stat().st_mtime
+        if hit is None or hit[0] != m:
+            hit = _stage2_cache[path.name] = (m, stage2.Saved(json.loads(path.read_text())))
+    except Exception as e:
+        if hit is None:
+            raise
+        print(f"models/{path.name}: cannot load the new file, still using {hit[1].info.get('version')}: {e!r}", flush=True)
+    return hit[1]
 
 
 def sharpen(F: np.ndarray, grid: np.ndarray, k: int, x, kind: str = "") -> tuple[np.ndarray, str]:

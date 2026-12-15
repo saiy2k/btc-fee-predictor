@@ -19,22 +19,12 @@ import numpy as np
 from experiments.scoreboard2 import END, START, TARGETS
 from model_a import queue_formula
 from model_a.duel import queue_levels, utc, walk
+from model_a.gate import region_loss
 from model_a.walkforward import Bids, tune
 
 OUT = Path(__file__).resolve().parent / "results" / "formula_eval.json"
 MIDDLE = utc("2026-11-15")
-REGIONS = (0.1, 0.13, 0.16, 0.2, 0.3, 0.6, 0.99, 1.06, 1.3, 2.01, 3.1, 6, 12, 60.001)
 PRICES = (0.2, 0.3, 0.5, 1.0, 1.2, 2.0, 3.0, 5.0)
-
-
-def region_loss(F: np.ndarray, grid: np.ndarray, thr: np.ndarray) -> float:
-    """Log loss per price region, summed, so the fine cheap grid does not drown out the rest."""
-    tot = 0.0
-    for lo, hi in zip(REGIONS, REGIONS[1:]):
-        g = np.flatnonzero((grid >= lo) & (grid < hi))
-        p = np.clip(F[:, g], 1e-4, 1 - 1e-4)
-        tot += float(-np.where(grid[None, g] >= thr[:, None], np.log(p), np.log(1 - p)).mean())
-    return tot
 
 
 def score(k: int, F: np.ndarray, grid: np.ndarray, thr: np.ndarray, ts: np.ndarray) -> dict:

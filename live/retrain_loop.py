@@ -38,7 +38,7 @@ def run_once() -> bool:
     for step in (["data.refresh"], ["model_a.duel_live"], ["model_a.stage2_live"]):
         t0 = time.time()
         r = subprocess.run([sys.executable, "-m", *step], capture_output=True, text=True)
-        tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-4:])
+        tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-8:])
         log(f"{' '.join(step)}: exit {r.returncode} in {time.time() - t0:.0f}s\n{tail}")
         if r.returncode != 0:
             return False
