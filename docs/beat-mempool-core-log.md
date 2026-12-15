@@ -7,10 +7,10 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 *Updated as the run goes.*
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
-- **Live board:** ten duel contestants bid on every block: five with the model alone (`duel/…`, from block 980,101, 14 December 07:22 UTC) and five with stage 2, which also reads mempool.space's projected blocks (`duel2/…`, from block 980,103). Both use the wall-grid models: r14w from block 980,104, r14w_hl8 (8-day half-life) from block 980,107 (sections 7 and 8). Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, from 08:40 UTC (section 9).
+- **Live board:** three teams of five duel contestants bid on every block. `duel/…` is the trained model alone (from block 980,101, 14 December 07:22 UTC). `duel2/…` adds stage 2, which reads mempool.space's projected blocks (from block 980,103). `duel3/…` first averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18). All use the r14w_hl8 models, retrained every 6 hours. Knob: κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Best so far (the live setup, replayed on 9 and 14 December, 145 blocks, no hindsight):** won all 5 duels. On time as often or more, and cheaper: Core target 2 by 35%, Core target 3 by 41%, `halfHourFee` by 6%, precise `fastestFee` by 14%, whole-number `fastestFee` by 19% (section 10). Two test days are not proof: the frozen live race decides.
-- **Live so far (14 December from 07:20 UTC, about 48 blocks, not frozen yet):** the model alone (`duel/…`) wins all 5 duels. With stage 2 (`duel2/…`) it wins 4, and is one on-time bus behind both `fastestFee`s while 46% cheaper (section 15).
+- **Live so far (14 December 07:20 to 15 December 09:50 UTC, about 148 blocks, not frozen yet):** `duel/…` and `duel2/…` both win all 5 duels. `duel2/…` is on time as often or more and cheaper: `fastestFee` by 27%, whole-number `fastestFee` by 30%, Core target 2 by 51%, Core target 3 by 61%, `halfHourFee` by 21%. Two calm days are not proof: the frozen race decides.
+- **Still to decide (17 December):** which team races in the frozen days, on every live block by then.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -380,3 +380,63 @@ The rest of the delay comes from mempool.space itself. It often answers a fresh 
 - **Stage 2 for every horizon.** It decides the `halfHourFee` duel: that estimate sits at 0.5 sat/vB on cheap stretches, where the model alone is too cautious and often buys a bid just above 1 sat/vB instead. mempool.space's projected blocks tell it when a cheap block is likely soon. The simulated stage 2 is fitted on the other days, later ones included, which flatters it. But the live stage 2, fitted only on earlier blocks, shows the same saving against `halfHourFee`: 17%.
 - **The knob stays:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01, scale `opp`. The other 35 settings tried (κ0 from a quarter to four times the live value, ε 0 to 0.02, `opp^0.75`, a fixed price) won at most 1 point more races in any duel, which is noise. A fixed price would save 5 to 8 points more on the next-block and 2-block duels on these calm days, but it fell far behind in history's fee spikes (section 11), so `opp` stays.
 - **Not settled yet:** the live days so far are all one kind of market, with cheap blocks and blocks just above 1 sat/vB side by side. The final choice is made on 17 December, on every live day by then.
+
+### 18. The queue formula: a third team joins (15 December, 10:10 UTC)
+
+**The idea.** Why does the cheapest seat jump from 0.17 sat/vB to above 1? Mostly not because that bus refuses cheap tickets. It jumps when the bus is late: in a long gap, enough better-paying passengers arrive to fill it. johoe's log shows both halves of that, at every price: how many are already waiting, and how fast more arrive. So the chance can be worked out instead of learned: *will a bus come before the queue above my price fills it?* (`model_a/queue_formula.py`)
+
+A worked example: 0.5 MvB waits above your price, and 0.04 MvB more arrives each minute. The bus is full for you once about 0.9 MvB is ahead of you, so in 10 minutes. Buses come every 10 minutes on average, at random, and one comes within 10 minutes 63% of the time. The formula also allows for its own errors (the queue may be off by 0.3 MvB, the arrivals by 30%), which makes it a little less sure of itself.
+
+**Better than the trained model, with no training.** Two months of history, about 7,480 blocks. Lower log loss means better chances. Within 2 and 3 blocks the formula wins at all 8 prices tested, for the next block at 7 of 8:
+
+| Next block, price | Formula | Trained model | Knowing only how often that price is on time |
+|---|---|---|---|
+| 0.2 sat/vB | 0.486 | 0.541 | 0.685 |
+| 0.5 | 0.486 | 0.504 | 0.680 |
+| 1.0 | 0.447 | 0.444 | 0.622 |
+| 1.2 | 0.327 | 0.348 | 0.512 |
+| 2.0 | 0.253 | 0.262 | 0.413 |
+
+**Their average is better than either.** Cost in sats at the same on-time rate, 60% formula and 40% model (`experiments/formula_eval.py`):
+
+| | On time | Model alone | Averaged | Change |
+|---|---|---|---|---|
+| Next block | 75 / 85 / 90% | 101.5 / 193.3 / 260.5 | 96.0 / 186.0 / 248.6 | -5% / -4% / -5% |
+| Within 2 | 85 / 90 / 95% | 83.8 / 140.7 / 228.3 | 77.1 / 127.9 / 216.0 | -8% / -9% / -5% |
+| Within 3 | 85 / 90 / 95% | 50.9 / 88.4 / 160.6 | 47.4 / 76.5 / 150.8 | -7% / -13% / -6% |
+
+Taken separately, the two halves of those months improve in 17 of 18 cases. The 60% was read off this same history, but any share from 50% to 85% scores about the same, so there was little to overfit. Below 0.2 sat/vB johoe's log has no detail, and the model keeps its own shape there.
+
+**Its own stage 2.** Refitted on the averaged chances, then averaged with a second, simpler curve: how far earlier cheap blocks landed from the cheapest seat mempool.space had projected. For the next block, two in three landed within 2% of it.
+
+**In races, about as good as `duel2/…`, and safer:**
+
+| Test | `duel2/…` | `duel3/…` |
+|---|---|---|
+| Live days replayed, fitted on earlier days only (257 blocks): cost in sats against `fastestFee` / whole numbers / Core 2 / Core 3 / `halfHourFee` | 165.6 / 169.9 / 171.0 / 93.1 / 117.7, all won | 156.1 / 160.7 / 170.6 / 104.4 / 105.3, all won |
+| 300 simulated races from live days: races won, over the five duels | 98-100% | 97-100% |
+| Two months of 3-day races against stand-in rules, no stage 2: share that ended behind on time, next block / within 2 / within 3 | 0.3% / 4.8% / 0.8% | 0% / 0.5% / 0% |
+
+**Against mempool.space itself, over two months.** History has no recorded quotes, but mempool.space publishes its rule: cut the queue into projected blocks, take each one's median feerate, apply a few floors. Fed with the projected blocks recorded live, that rule gives back its recorded quotes (97% exactly, all within 5%). Fed with johoe's log it gives quotes for any past block, 84% of them within 5% of the recorded ones and the same on average (`experiments/mempool_rule.py`). That is a much better sparring partner than the stand-in rules. 187 overlapping three-day races from 18 October to 13 December, live knob, no stage 2:
+
+| Duel | Races won: model alone | Races won: with the formula | Saving: model alone | Saving: with the formula |
+|---|---|---|---|---|
+| `fastestFee` | 93% | 97% | 11% | 15% |
+| `fastestFee` whole numbers | 86% | 95% | 9% | 12% |
+| `halfHourFee` | 100% | 100% | 34% | 37% |
+
+Every race lost was lost on cost, never on time: the knob paid too much for reliability, nearly always around 20 to 23 November. That is the next thing to work on.
+
+So the gain is clear on history and not proven live: 257 blocks are too few to separate the two. Both teams now bid side by side, and the live blocks until 17 December decide.
+
+**Live since 10:07 UTC, first bids at block 980,267.** The collector was restarted between two blocks and missed none. On the latest block, the new code gave exactly the bids that `duel/…` and `duel2/…` had made live.
+
+**Tried and not kept:**
+
+- **More seeds:** beyond the three averaged live, under 1% is left to gain.
+- **The formula's numbers as extra inputs for the trees:** cost no better than the plain average. Trees that start from the formula and learn a correction gave worse chances (next block, log loss 4.48 to 4.62, against 3.83 for the average).
+- **A learned blend** of the two instead of a fixed 60/40: no better.
+- **mempool.space's exact queue** instead of johoe's buckets: slightly worse for the next block.
+- **Softer scales** (`opp^0.75`, `opp^0.5`): within noise of `opp` again.
+
+**The freeze, rehearsed.** On copies of the live files, the five `final/…` contestants bid with model and stage 2, without a fallback, and matched their running twins exactly. `live/freeze.py` now copies the chosen team's running contestants (`--team duel3`, or one team per horizon), so what is frozen is what has been running.

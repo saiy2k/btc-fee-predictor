@@ -1,5 +1,5 @@
 {
- "note": "Duel contestants (docs/beat-mempool-core-log.md). Re-read at every block by live/contestants.py. duel/ = stage 1 only; duel2/ = stage 1 sharpened by stage 2 (mempool.space's projected blocks). Knob: kappa0 4 for the next block, 8 within 2-3 blocks; eta 0.4, eps 0.01, scaled by the opponent's quote (run log, section 9; set 14 Dec 08:40 UTC).",
+ "note": "Duel contestants (docs/beat-mempool-core-log.md). Re-read at every block by live/contestants.py. duel/ = stage 1 only; duel2/ = stage 1 sharpened by stage 2 (mempool.space's projected blocks). duel3/ = stage 1 averaged with the queue formula, then its own stage 2 (run log, section 18; from 15 Dec 2026). Knob: kappa0 4 for the next block, 8 within 2-3 blocks; eta 0.4, eps 0.01, scaled by the opponent's quote (run log, section 9; set 14 Dec 08:40 UTC).",
  "contestants": [
   {
    "name": "duel/h1-vs-fastestFee",
@@ -154,6 +154,91 @@
     "clip": 3.0,
     "scale": "opp",
     "start": 1797233636
+   }
+  },
+  {
+   "name": "duel3/h1-vs-fastestFee",
+   "model": "cdf_h1",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v3",
+   "policy": {
+    "type": "duel",
+    "opponent": "mempool.space/fastestFee",
+    "kappa0": 4.0,
+    "eta": 0.4,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797329217
+   }
+  },
+  {
+   "name": "duel3/h1-vs-fastestFee-integer",
+   "model": "cdf_h1",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v3",
+   "policy": {
+    "type": "duel",
+    "opponent": "mempool.space/fastestFee-integer",
+    "kappa0": 4.0,
+    "eta": 0.4,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797329217
+   }
+  },
+  {
+   "name": "duel3/h2-vs-core2",
+   "model": "cdf_h2",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v3",
+   "policy": {
+    "type": "duel",
+    "opponent": "bitcoin-core/target-2",
+    "kappa0": 8.0,
+    "eta": 0.4,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797329217
+   }
+  },
+  {
+   "name": "duel3/h3-vs-core3",
+   "model": "cdf_h3",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v3",
+   "policy": {
+    "type": "duel",
+    "opponent": "bitcoin-core/target-3",
+    "kappa0": 8.0,
+    "eta": 0.4,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797329217
+   }
+  },
+  {
+   "name": "duel3/h3-vs-halfHourFee",
+   "model": "cdf_h3",
+   "formula": 0.6,
+   "stage2": "q",
+   "tag": "v3",
+   "policy": {
+    "type": "duel",
+    "opponent": "mempool.space/halfHourFee",
+    "kappa0": 8.0,
+    "eta": 0.4,
+    "eps": 0.01,
+    "clip": 3.0,
+    "scale": "opp",
+    "start": 1797329217
    }
   }
  ]
