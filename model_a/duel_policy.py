@@ -137,8 +137,12 @@ def outlook(grid: np.ndarray, F: np.ndarray, q: np.ndarray, power: float) -> tup
     return bids, chance - chance_at(grid, F, q)[:, None]
 
 
-def _normal_cdf(z: np.ndarray) -> np.ndarray:
-    return np.array([0.5 * math.erfc(-float(v) / math.sqrt(2)) for v in np.clip(z, -8, 8)])
+def _log_chance(z: np.ndarray) -> np.ndarray:
+    """log P(a standard normal is below z), also far in the tail."""
+    z = np.clip(np.asarray(z, dtype=float), -1e6, 8)
+    near = np.log([0.5 * math.erfc(-v / math.sqrt(2)) for v in np.maximum(z, -6)])
+    far = np.minimum(z, -6)
+    return np.where(z > -6, near, -far**2 / 2 - np.log(-far) - 0.5 * math.log(2 * math.pi))
 
 
 def plan(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarray, thr: np.ndarray, age: np.ndarray,
@@ -161,10 +165,12 @@ def plan(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarr
     end_saved = saved + left * per_saving
     z_lead = (end_lead + 0.5) / np.sqrt(pol.lead_noise * k * (left + waiting) * spread + 0.25)   # k: neighbours share blocks
     z_saved = end_saved / np.sqrt(left * (pol.cost_noise * (w @ (saving - per_saving) ** 2) + (0.02 * quote) ** 2))
-    win = _normal_cdf(z_lead) * _normal_cdf(z_saved)
+    log_win = _log_chance(z_lead) + _log_chance(z_saved)
     share = end_saved / (quoted + left * quote)
-    i = int(np.argmax(win + pol.taste * share))
-    return i, {"win": float(win[i]), "end_lead": float(end_lead[i]), "end_saving": float(share[i])}
+    # The log keeps a losing race a race: near a sure win it counts like the chance itself, but when the chance is
+    # small it outweighs the taste for saving, which would otherwise make the contestant give up and bid the minimum.
+    i = int(np.argmax(log_win + pol.taste * share))
+    return i, {"win": float(np.exp(log_win[i])), "end_lead": float(end_lead[i]), "end_saving": float(share[i])}
 
 
 def replay_race(pol: Race, k: int, grid: np.ndarray, F: np.ndarray, opp: np.ndarray, thr: np.ndarray, heights: np.ndarray,

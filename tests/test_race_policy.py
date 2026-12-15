@@ -46,6 +46,12 @@ def test_the_plan_pays_more_when_behind_and_less_when_the_saving_is_thin():
     assert decide(S=12)[1]["win"] > 0.99 > decide(S=-8, left=20.0)[1]["win"]
 
 
+def test_a_losing_race_is_not_given_up():
+    """Far behind with few blocks left, it still pays for reliability instead of cashing in on cheap bids."""
+    hopeless, log = decide(S=-12, saved=5.0, left=8.0)
+    assert log["win"] < 0.01 and hopeless >= decide(S=-4, saved=5.0, left=8.0)[0] > decide(S=12)[0]
+
+
 def test_live_race_bids_are_the_replays(tmp_path):
     """The live contestant, fed block by block through the database, bids exactly what the simulator's replay bids."""
     k, n, first = 2, 150, 90
