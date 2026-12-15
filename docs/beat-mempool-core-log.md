@@ -585,4 +585,4 @@ On the two months of history (no stage 2) it won 94.8% instead of 90.7% of the r
 
 These are the live blocks I have been looking at for two days, and some of the ideas came from them. The fair test is ahead: `duel5/…` bids live from 15 December 20:33 UTC, in the same rehearsal race as `duel4/…`.
 
-**Checked and left alone.** The plan must guess how much luck is still to come. I tried eight other guesses, on history and on live stretches. On the live stretches all of those tried won 99.5% to 100%, and the more cautious ones saved 1 to 8 points less. On history the differences were within noise. The settings stay.
+**Checked and left alone.** The plan must guess how much luck is still to come. I tried seven other guesses on history and three of them on the live stretches. On history the differences were within noise. On the live stretches all won 99.5% to 100% of the races, and the more cautious ones saved up to 8 points less. The settings stay.
