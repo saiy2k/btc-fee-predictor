@@ -7,14 +7,16 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 *Updated as the run goes.*
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
-- **Live board:** four teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
+- **Live board:** five teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
   - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
   - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
   - `duel3/…`: averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18);
-  - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). It runs a rehearsal race that ends when the freeze starts.
+  - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). It runs a rehearsal race that ends when the freeze starts;
+  - `duel5/…`: the average of `duel2/…`'s and `duel3/…`'s chances, and a plan that also chooses how far to stray from the opponent (from block 980,321, section 23). Best in the tests so far.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 15 December 13:00 UTC, about 159 blocks, not frozen yet):** `duel/…` and `duel2/…` both win all 5 duels. `duel2/…` is on time one or two blocks more often in each, and cheaper: `fastestFee` by 24%, whole-number `fastestFee` by 29%, Core target 2 by 48%, Core target 3 by 58%, `halfHourFee` by 19%. `duel3/…` and `duel4/…` have too few blocks to judge. The frozen race decides.
+- **Live so far (14 December 07:20 to 15 December 21:05 UTC, 202 to 204 blocks, not frozen yet):** `duel2/…` wins all 5 duels: `fastestFee` 19% cheaper, whole-number `fastestFee` 26%, Core target 2 38%, Core target 3 48%, `halfHourFee` 14%. The lead on time is thin: 1, 1, 0, 0 and 5 blocks. Against quotes asked again a minute later it is 1 to 4 blocks behind in four of the five. The frozen race decides.
+- **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22).
 - **Still to decide (17 December):** which team races in the frozen days, on every live block by then.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
@@ -582,3 +584,5 @@ In calm hours both hold. Over all live blocks the chances of `duel3` and `duel4`
 On the two months of history (no stage 2) it won 94.8% instead of 90.7% of the races within 2 blocks, and did not change the others by more than a race in 75.
 
 These are the live blocks I have been looking at for two days, and some of the ideas came from them. The fair test is ahead: `duel5/…` bids live from 15 December 20:33 UTC, in the same rehearsal race as `duel4/…`.
+
+**Checked and left alone.** The plan must guess how much luck is still to come. I tried eight other guesses, on history and on live stretches. On the live stretches all of those tried won 99.5% to 100%, and the more cautious ones saved 1 to 8 points less. On history the differences were within noise. The settings stay.
