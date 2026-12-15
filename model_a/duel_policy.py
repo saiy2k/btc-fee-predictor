@@ -117,6 +117,7 @@ class Race:
     taste: float = 0.15       # a saving of 100% is worth this much win chance: it decides once the win is safe
     lead_noise: float = 1.0   # the on-time score's variance, in units of k x independent blocks' (history: about 1)
     cost_noise: float = 6.0   # costs come in stretches, so their variance counts this many times
+    risks: tuple = (0.0,)     # the risk weights the plan may choose from (see `outlook`); (0.0,): none
 
 
 def chance_at(grid: np.ndarray, F: np.ndarray, q: np.ndarray) -> np.ndarray:
@@ -124,16 +125,28 @@ def chance_at(grid: np.ndarray, F: np.ndarray, q: np.ndarray) -> np.ndarray:
     return F[np.arange(len(q)), np.clip(np.searchsorted(grid, np.asarray(q) + 1e-9, side="right") - 1, 0, None)]
 
 
-def outlook(grid: np.ndarray, F: np.ndarray, q: np.ndarray, power: float) -> tuple[np.ndarray, np.ndarray]:
-    """For every tip (row) and price (column): our bid, and our chance of being on time less the opponent's."""
+def outlook(grid: np.ndarray, F: np.ndarray, q: np.ndarray, power: float, risks: tuple = (0.0,)) -> tuple[np.ndarray, np.ndarray]:
+    """For every tip (row) and way of bidding (column: each of PRICES at the first risk weight, then at the next, ...):
+    our bid, and our chance of being on time less the opponent's.
+
+    At risk weight a, a chance we give up against the opponent counts 1 + a times and one we gain 1 - a times. Both
+    make the score swing by luck, so with a above 0 we stray from the opponent only where it is worth the swing."""
     q = np.asarray(q, dtype=float)
     lam = PRICES[None, :] * q[:, None] ** power
-    bids, chance = np.empty(lam.shape), np.empty(lam.shape)
-    for lo in range(0, len(q), 200):
-        s = slice(lo, lo + 200)
-        j = np.argmin(grid[None, None, :] - lam[s, :, None] * F[s, None, :], axis=2)
-        bids[s], chance[s] = grid[j], np.take_along_axis(F[s], j, axis=1)
-    return bids, chance - chance_at(grid, F, q)[:, None]
+    ahead = F - chance_at(grid, F, q)[:, None]
+    bids, lead = np.empty((len(q), len(risks), len(PRICES))), np.empty((len(q), len(risks), len(PRICES)))
+    for r, a in enumerate(risks):
+        worth = ahead - a * np.abs(ahead)
+        for lo in range(0, len(q), 200):
+            s = slice(lo, lo + 200)
+            j = np.argmin(grid[None, None, :] - lam[s, :, None] * worth[s, None, :], axis=2)
+            bids[s, r], lead[s, r] = grid[j], np.take_along_axis(ahead[s], j, axis=1)
+    return bids.reshape(len(q), -1), lead.reshape(len(q), -1)
+
+
+def way(i: int, risks: tuple) -> tuple[float, float]:
+    """(price, risk weight) of column i of `outlook`."""
+    return float(PRICES[i % len(PRICES)]), float(risks[i // len(PRICES)])
 
 
 def _log_chance(z: np.ndarray) -> np.ndarray:
@@ -146,7 +159,7 @@ def _log_chance(z: np.ndarray) -> np.ndarray:
 
 def plan(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarray, thr: np.ndarray, age: np.ndarray,
          left: float, S: float, saved: float, quoted: float, waiting: int, waiting_lead: float) -> tuple[int, dict]:
-    """Which price to bid at now: (index into PRICES, what it expects).
+    """Which way to bid now: (column of `outlook`, what it expects).
 
     Rows of bids and lead (see `outlook`), quotes, thr (NaN while unknown) and age (blocks ago) are the recent tips,
     this one included (age 0). left: blocks left in the race, this one included. So far in the race: S, our on-time
@@ -176,7 +189,7 @@ def replay_race(pol: Race, k: int, grid: np.ndarray, F: np.ndarray, opp: np.ndar
                 left: np.ndarray, first: int = 0, tables: tuple | None = None) -> np.ndarray:
     """Race bids on the tips from position `first` on (in height order); the ones before are only looked back on.
     left: blocks left in the race at each tip. Tips without a quote are not bid (NaN)."""
-    bids, lead = tables or outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power)
+    bids, lead = tables or outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power, pol.risks)
     out = np.full(len(opp), np.nan)
     S = saved = quoted = 0.0
     waiting: list[tuple[int, int]] = []

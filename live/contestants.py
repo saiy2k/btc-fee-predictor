@@ -8,7 +8,8 @@ A model answers, for every bid g on its grid, "what is the chance F(g) that g is
 blocks?". Two optional steps sharpen that curve: "formula": w averages it with the queue formula's
 (model_a/queue_formula.py, weight w), and "stage2" corrects it with mempool.space's projected blocks
 (true: models/stage2_h{k}.json, fitted on the model alone; "q": models/stage2q_h{k}.json, fitted on the
-model mixed with the formula). A contestant turns the curve into one bid with a policy:
+model mixed with the formula). "average": [{...}, {...}] averages the curves of several such sets of steps.
+A contestant turns the curve into one bid with a policy:
 
 * "lam": bid the grid point that minimises g - lam x F(g). lam, the price put on being on time
   (sat/vB per unit of chance), is fixed in the JSON.
@@ -168,14 +169,14 @@ def duel_state(con: sqlite3.Connection, me: str, opponent: str, k: int, start: f
     return int(r[0]), int(r[1])
 
 
-_outlooks: dict[tuple[int, float], tuple | None] = {}
+_outlooks: dict[tuple[int, float, tuple], tuple | None] = {}
 
 
-def outlook_of(con: sqlite3.Connection, bid_id: int, grid: np.ndarray, power: float) -> tuple | None:
-    """(the opponent's quote, our bid at every price, our expected lead at every price) at a past tip, from the curve
+def outlook_of(con: sqlite3.Connection, bid_id: int, grid: np.ndarray, power: float, risks: tuple = (0.0,)) -> tuple | None:
+    """(the opponent's quote, our bid and our expected lead for every way of bidding) at a past tip, from the curve
     logged with that bid. None if it has none (a fallback) or an old grid. Kept in memory: a logged bid never changes."""
     from model_a.duel_policy import outlook
-    key = (bid_id, power)
+    key = (bid_id, power, risks)
     if key not in _outlooks:
         if len(_outlooks) > 30_000:
             _outlooks.clear()
@@ -184,7 +185,7 @@ def outlook_of(con: sqlite3.Connection, bid_id: int, grid: np.ndarray, power: fl
         if F is None or q is None or len(F) != len(grid):
             _outlooks[key] = None
         else:
-            bids, lead = outlook(grid, np.array([F], dtype=float), np.array([q], dtype=float), power)
+            bids, lead = outlook(grid, np.array([F], dtype=float), np.array([q], dtype=float), power, risks)
             _outlooks[key] = (float(q), bids[0], lead[0])
     return _outlooks[key]
 
@@ -199,7 +200,7 @@ def recent_tips(con: sqlite3.Connection, names: list[str], k: int, tip: int, gri
     """, (*names, k, tip - pol.back, tip)).fetchall()
     out: dict[int, tuple] = {}
     for bid_id, height, name, low in sorted(rows, key=lambda r: (r[1], names.index(r[2]))):
-        if height not in out and (seen := outlook_of(con, bid_id, grid, pol.power)) is not None:
+        if height not in out and (seen := outlook_of(con, bid_id, grid, pol.power, pol.risks)) is not None:
             out[height] = (height, math.nan if low is None else low, *seen)
     return list(out.values())
 
@@ -218,23 +219,25 @@ def race_so_far(con: sqlite3.Connection, me: str, opponent: str, k: int, start: 
             "quoted": float(sum(r[1] for r in rows)), "waiting": len(waiting), "waiting_lead": float(sum(waiting))}
 
 
-def race_price(con: sqlite3.Connection, spec: dict, k: int, tip: int, now: float, grid: np.ndarray, F: np.ndarray,
-               q: float) -> tuple[float, dict]:
-    """(lam, what to log) for a "race" contestant at this tip."""
-    from model_a.duel_policy import PRICES, Race, chance_at, outlook, plan
+def race_bid(con: sqlite3.Connection, spec: dict, k: int, tip: int, now: float, grid: np.ndarray, F: np.ndarray,
+             q: float) -> tuple[float, dict]:
+    """(bid, what to log) for a "race" contestant at this tip."""
+    from model_a.duel_policy import Race, chance_at, outlook, plan, way
     p = spec["policy"]
     pol = Race(**{f: type(getattr(Race, f))(p[f]) for f in Race.__dataclass_fields__ if f in p})
     past = recent_tips(con, p["lookback"], k, tip, grid, pol)
-    bids, lead = outlook(grid, F[None], np.array([q]), pol.power)
+    bids, lead = outlook(grid, F[None], np.array([q]), pol.power, pol.risks)
     state = race_so_far(con, spec["name"], p["opponent"], k, float(p["start"]))
     left = max((float(p["end"]) - now) / 600, 1.0)
     i, expects = plan(pol, k, np.vstack([r[3] for r in past] + [bids]), np.vstack([r[4] for r in past] + [lead]),
                       np.array([r[2] for r in past] + [q]), np.array([r[1] for r in past] + [math.nan]),
                       np.array([tip - r[0] for r in past] + [0]), left, **state)
+    price, risk = way(i, pol.risks)
     log = {**{n: round(v, 4) for n, v in {**state, **expects}.items()}, "left": round(left, 1), "looked_back": len(past),
            "opp_quote": q, "expected_lead": round(float(lead[0, i]), 4),
-           "opp_chance": round(float(chance_at(grid, F[None], np.array([q]))[0]), 4)}
-    return float(PRICES[i] * q ** pol.power), log
+           "opp_chance": round(float(chance_at(grid, F[None], np.array([q]))[0]), 4),
+           "lam": round(price * q ** pol.power, 5), "risk": risk}
+    return float(bids[0, i]), log
 
 
 def g_at(grid: np.ndarray, F: np.ndarray, p: float) -> float:
@@ -265,18 +268,30 @@ def bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str]:
         return q, json.dumps({"fallback": "opponent quote", "error": repr(e)})
 
 
+def sharpened(steps: dict, F: np.ndarray, grid: np.ndarray, k: int, x) -> tuple[np.ndarray, dict]:
+    """Stage 1's curve F after a contestant's own steps ("formula", "stage2", or the "average" of several such sets of
+    steps), and what to log about them."""
+    raw: dict = {}
+    if steps.get("average"):
+        parts = [sharpened(part, F, grid, k, x) for part in steps["average"]]
+        raw["stage2_version"] = [log.get("stage2_version") for _, log in parts]
+        return np.mean([curve for curve, _ in parts], axis=0), raw
+    if steps.get("formula"):
+        from model_a import queue_formula
+        F = queue_formula.mix(F[None], model_inputs(x)["_queue"][None], grid, k, float(steps["formula"]))[0]
+        raw["formula"] = steps["formula"]
+    if steps.get("stage2"):
+        raw["F1"] = [round(float(v), 4) for v in F]
+        F, raw["stage2_version"] = sharpen(F, grid, k, x, "" if steps["stage2"] is True else steps["stage2"])
+    return F, raw
+
+
 def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str]:
     meta, grid, F = curve(spec["model"], x)
     pol = spec["policy"]
-    raw: dict = {"model_version": meta["version"]}
     k = int(meta["horizon"])
-    if spec.get("formula"):
-        from model_a import queue_formula
-        F = queue_formula.mix(F[None], model_inputs(x)["_queue"][None], grid, k, float(spec["formula"]))[0]
-        raw["formula"] = spec["formula"]
-    if spec.get("stage2"):
-        raw["F1"] = [round(float(v), 4) for v in F]
-        F, raw["stage2_version"] = sharpen(F, grid, k, x, "" if spec["stage2"] is True else spec["stage2"])
+    F, steps = sharpened(spec, F, grid, k, x)
+    raw: dict = {"model_version": meta["version"], **steps}
     if pol["type"] == "lam":
         lam = float(pol["lam"])
     elif pol["type"] == "duel":
@@ -296,12 +311,16 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
         q = opp_quote(x, pol["opponent"])
         if q is None:
             raise ValueError("no quote from the opponent")
-        lam, log = race_price(con, spec, k, x.tip_height, x.first_seen, grid, F, q)
+        g, log = race_bid(con, spec, k, x.tip_height, x.first_seen, grid, F, q)
         raw.update(log)
     else:
         raise ValueError(f"unknown policy {pol['type']}")
-    j = int(np.argmin(grid - lam * F))
-    raw.update({"lam": round(lam, 5), "chance_on_time": round(float(F[j]), 4),
+    if pol["type"] == "race":
+        j = int(np.searchsorted(grid, g))
+    else:
+        j = int(np.argmin(grid - lam * F))
+        raw["lam"] = round(lam, 5)
+    raw.update({"chance_on_time": round(float(F[j]), 4),
                 "snapshot_at": model_inputs(x)["_snapshot_at"],
                 "F": [round(float(v), 4) for v in F]})
     return float(grid[j]), json.dumps(raw)

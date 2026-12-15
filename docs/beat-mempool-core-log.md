@@ -533,3 +533,19 @@ In calm hours both hold. Over all live blocks the chances of `duel3` and `duel4`
 
 - **Finer price steps.** Dropping every second price changed the cost by at most 1.6%, so adding more would not help.
 - **Switching stage 2 off** for dear blocks or in busy hours: no better overall.
+
+### 22. mempool.space's servers do not agree, so the collector now picks a good one (15 December, 20:35 UTC)
+
+**The fault.** mempool.space has eight servers, and since the afternoon of 15 December they tell different stories. Around 14:13 UTC some of them seem to have restarted with an almost empty queue. From then until 18:20, 12 of our 29 snapshots came from such a server and held 18% to 28% of the waiting transactions. Their projected blocks were padded with transactions at 0.10 sat/vB, while blocks really took none below 0.17. Once (block 980,277) the answer was complete but out of date: it still showed the queue from before the block. At 20:18 UTC I asked each address once: two were fine, three held 39% of the queue, and three did not answer at all.
+
+**Who it touched.** Stage 2 reads that picture, so `duel2/…`, `duel3/…` and `duel4/…` saw slightly wrong chances on those blocks. The out-of-date answer made them overpay once, by about 1.4 sat/vB. The trained model and the queue formula read johoe's log and were not affected. mempool.space's own quotes come from the same servers. On block 980,282 its `fastestFee` was 1.0, and 2.5 a minute later.
+
+**The fix, in two steps.**
+
+1. *Check the picture* (from block 980,311). The server must have processed the new block and hold at least 70% of the queue johoe sees. If not, the collector opened a new connection and hoped to reach another one. If none was good, stage 2 stands aside and the contestant bids with its other chances. Incomplete pictures are also left out of stage 2's training (10 of 372 blocks).
+2. *Pick the server by address* (from block 980,321). Hoping was not enough: on block 980,318, six new connections in a row all reached servers with 36% of the queue, and new connections often hung or were refused. Now the collector talks to one server at a time over a connection it keeps open. It moves on to the next address only when that server fails, is behind or is missing much of the queue. If no block comes for two minutes, it asks blockstream.info whether one was missed.
+
+**What it changes.**
+
+- **The opponents benefit too.** Their quotes are fetched right after the check, from the same server. So from block 980,311 they come from a good one whenever there is one. That makes them a little harder to beat, which is how it should be.
+- **Bids go out sooner.** In a rehearsal on a copy of the database, all 33 bids were logged 6 seconds after block 980,320 was seen. The live collector, still on the old code, took 15.

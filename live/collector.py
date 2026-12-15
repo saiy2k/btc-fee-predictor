@@ -26,8 +26,9 @@ from model_a import stage2
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
 REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
-SERVER_TRIES = 8     # how many connections to mempool.space to try for a complete, up-to-date projection (about 2 s each)
+SERVER_TRIES = 8     # how many of mempool.space's servers to try for a complete, up-to-date projection (about 2 s each)
 SERVER_TIME = 14     # seconds after which no further one is tried
+STUCK_AFTER = 120    # seconds without a new block after which blockstream.info is asked whether there is one
 RAW_WAIT = 0         # seconds to wait for mempool.space's own effective feerates on a fresh block before rebuilding
                      # them from the raw block for the models (until 14 Dec 2026 the models sat out instead, after
                      # waiting 45 s; their figures can take 25 minutes: docs/beat-mempool-core-log.md section 14).
@@ -112,41 +113,56 @@ def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
         store_block(con, src, src.block(src.hash_at(height)), None)
 
 
+def look(src: Sources, height: int, johoe: str | None) -> tuple[str | None, str]:
+    """The projected blocks of the mempool.space server we talk to, and what is wrong with them: nothing (""), or it
+    has not processed block `height` yet, or it holds only part of the queue."""
+    try:
+        behind = src.processed_height(tries=1) < height
+        raw = src.mempool_blocks(tries=1)
+    except Exception as e:
+        return None, type(e.__cause__ or e).__name__
+    if behind:
+        return None, "behind"
+    return raw, "" if stage2.complete(raw, johoe) else f"{stage2.share(raw, johoe):.0%} of the queue"
+
+
 def projection(src: Sources, height: int, johoe: str | None) -> str | None:
     """mempool.space's projected blocks, from a server that has processed block `height` and holds the whole queue.
 
     Its servers do not always agree: some are a few seconds behind, and one that has just restarted holds only part
-    of the queue (run log, section 22). So the server behind this connection is checked, and if it fails, a new
-    connection may reach another. The quotes fetched next come over the same connection, so the opponents answer from
-    that good server too. If none passes, the most complete up-to-date answer is returned, which stage 2 refuses if it
-    misses much of the queue, or None if every server was behind."""
-    best, best_share, passed_over, started = None, -1.0, [], time.time()
+    of the queue (run log, section 22). So the one we talk to is checked, and if it fails, the next ones. We stay with
+    the one that passes: the quotes fetched next come from it, so the opponents get a good server too. If none passes,
+    the most complete up-to-date answer is returned, which stage 2 refuses if it misses much of the queue, or None if
+    every server was behind."""
+    best, at, passed_over, started = None, src.server, [], time.time()
     for i in range(SERVER_TRIES):
         if i:
             if time.time() - started > SERVER_TIME:
                 break
-            src.connect()
-        try:
-            behind = src.processed_height(tries=1) < height
-            raw = src.mempool_blocks(tries=1)
-        except Exception as e:
-            passed_over.append(repr(e))
-            continue
-        if behind:
-            passed_over.append("behind")
-        elif stage2.complete(raw, johoe):
-            best = raw
+            src.move_on()
+        raw, problem = look(src, height, johoe)
+        if not problem:
+            best, at = raw, src.server
             break
-        else:
-            share = stage2.share(raw, johoe)
-            passed_over.append(f"{share:.0%} of the queue")
-            if share > best_share:
-                best, best_share = raw, share
-    else:
-        passed_over.append("no good one found")
+        passed_over.append(f"{src.server}: {problem}")
+        if raw is not None and (best is None or stage2.share(raw, johoe) > stage2.share(best, johoe)):
+            best, at = raw, src.server
+    src.server = at
     if passed_over:
-        log(f"  mempool.space servers passed over in {time.time() - started:.0f}s: {', '.join(passed_over)}")
+        log(f"  mempool.space servers passed over in {time.time() - started:.0f}s: {', '.join(passed_over)}; now at {at}")
     return best
+
+
+def stuck(src: Sources, height: int) -> bool:
+    """Whether blockstream.info knows a later block than `height` and our mempool.space server, 5 seconds on, still
+    does not: it has stopped following the chain, or we are cut off from it."""
+    try:
+        if src.esplora_height() <= height:
+            return False
+        time.sleep(5)
+        return src.block(src.tip_hash())["height"] <= height
+    except Exception:
+        return False
 
 
 def safe(fetch) -> str | None:
@@ -219,7 +235,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
 
     # If the next block arrived while these bids were being made, they may have
     # seen information from after their own block. Mark them late.
-    if src.tip_hash() != block_hash:
+    if src.tip_hash() not in (block_hash, block.get("previousblockhash")):     # the latter: a server that is behind
         con.execute("update bids set status = 'late' where tip_hash = ? and status = 'on_time'", (block_hash,))
         con.commit()
         log("  next block arrived during bidding; bids marked late")
@@ -281,6 +297,11 @@ def run(poll: float, max_blocks: int | None) -> None:
     record_interrupted(con)
     last = con.execute("select height, hash from blocks order by height desc limit 1").fetchone()
     tip = src.block(src.tip_hash())
+    for _ in src.servers:
+        if last is None or tip["height"] >= last["height"]:
+            break
+        src.move_on()     # this server is behind the blocks we already have
+        tip = src.block(src.tip_hash())
 
     if last is not None and tip["height"] > last["height"]:
         con.execute("insert into gaps values (?,?,?)", (time.time(), last["height"], tip["height"]))
@@ -296,6 +317,7 @@ def run(poll: float, max_blocks: int | None) -> None:
 
     seen_blocks = 0
     requote_due: tuple[float, int, str] | None = None
+    asked_others = time.time()
     while max_blocks is None or seen_blocks < max_blocks:
         time.sleep(poll)
         try:
@@ -305,10 +327,19 @@ def run(poll: float, max_blocks: int | None) -> None:
                     _, h, bh = requote_due
                     requote_due = None
                     requote(con, src, h, bh)
+                elif time.time() - asked_others > STUCK_AFTER:
+                    if stuck(src, last_height):
+                        log(f"  mempool.space's server {src.server} has missed a block; moving on")
+                        src.move_on()
+                    else:
+                        asked_others = time.time()
                 continue
-            requote_due = None
             first_seen = time.time()
             block = src.block(tip_hash)
+            if block["height"] < last_height:     # we have moved on to a server that is behind
+                src.move_on()
+                continue
+            requote_due, asked_others = None, first_seen
             for h in range(last_height + 1, block["height"]):   # more than one block since the last poll
                 fill_block(con, src, h)
             on_new_block(con, src, block, first_seen)

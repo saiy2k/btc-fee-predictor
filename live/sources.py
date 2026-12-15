@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import time
 
 import httpx
@@ -15,19 +16,32 @@ ESPLORA = "https://blockstream.info/api"
 JOHOE = "https://johoe.jochen-hoenicke.de/queue/2/2h.js"
 
 
-
 class Sources:
-    client: httpx.Client | None = None
+    """mempool.space runs several servers, each at an address of its own, and they do not always agree or even answer
+    (run log, section 22). Requests to it go to one of them, `server`, until `move_on` picks the next. The connection
+    is kept between polls: answers then come four times faster, and a bad day for new connections does no harm."""
 
     def __init__(self) -> None:
-        self.connect()
+        self.client = httpx.Client(timeout=httpx.Timeout(10, connect=3), headers={"User-Agent": "python-httpx"},
+                                   limits=httpx.Limits(keepalive_expiry=60))
+        self.servers: list[str] = []
+        self.server: str | None = None     # None, without any known address: whichever the system picks
+        self.move_on()
 
-    def connect(self) -> None:
-        """Start new connections. A connection to mempool.space stays on one of its servers for as long as requests
-        follow within 5 seconds of each other (httpx's default); a new one may reach another server."""
-        if self.client is not None:
-            self.client.close()
-        self.client = httpx.Client(timeout=20, headers={"User-Agent": "python-httpx"})
+    def move_on(self) -> None:
+        """Talk to mempool.space's next server from now on."""
+        try:
+            self.servers = sorted({a[4][0] for a in socket.getaddrinfo("mempool.space", 443, socket.AF_INET, socket.SOCK_STREAM)})
+        except OSError:
+            pass                           # no answer from DNS: the servers known so far
+        later = [ip for ip in self.servers if self.server is not None and ip > self.server]
+        self.server = next(iter(later or self.servers), None)
+
+    def get(self, url: str) -> httpx.Response:
+        if self.server is None or not url.startswith(MEMPOOL):
+            return self.client.get(url)
+        return self.client.get(url.replace("mempool.space", self.server, 1), headers={"Host": "mempool.space"},
+                               extensions={"sni_hostname": "mempool.space"})     # the certificate is still checked
 
     def text(self, url: str, tries: int = 3) -> str:
         return self.content(url, tries).decode()
@@ -35,14 +49,18 @@ class Sources:
     def content(self, url: str, tries: int = 3) -> bytes:
         last: Exception | None = None
         for i in range(tries):
+            if i:
+                time.sleep(2 * i - 1)
+                # A server that refuses us (4xx) is asked again; one that fails is left for the next.
+                if url.startswith(MEMPOOL) and not (isinstance(last, httpx.HTTPStatusError) and last.response.status_code < 500):
+                    self.move_on()
             try:
-                r = self.client.get(url)
+                r = self.get(url)
                 r.raise_for_status()
                 return r.content
             except httpx.HTTPError as e:
                 last = e
-                time.sleep(1 + 2 * i)
-        raise RuntimeError(f"{url}: {last}")
+        raise RuntimeError(f"{url}: {last!r}") from last
 
     # --- chain ----------------------------------------------------------------
     def tip_hash(self) -> str:
@@ -111,6 +129,10 @@ class Sources:
         """Newest rows of johoe's feed, the same source and buckets as the training history."""
         lines = [ln.strip().rstrip(",") for ln in self.text(JOHOE).splitlines() if ln.startswith("[1")]
         return "[" + ",".join(lines[-rows:]) + "]"
+
+    def esplora_height(self) -> int:
+        """The newest block according to blockstream.info."""
+        return int(self.text(f"{ESPLORA}/blocks/tip/height", tries=1))
 
     # --- other estimators -------------------------------------------------------
     def fees_precise(self) -> str:

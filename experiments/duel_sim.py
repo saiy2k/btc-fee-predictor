@@ -60,7 +60,7 @@ def simulate(keep, grid, F, col, k, pol: Duel | Race, trials: int, hours: float,
     blocks = chunks(keep, hours, min_tips=int(hours * 6 * 0.4))
     thr_all, opp_all = keep[f"min_next_{k}"].to_numpy(), keep[col].to_numpy()
     tip = keep.tip_height.to_numpy()
-    tables = outlook(grid, F, np.where(np.isfinite(opp_all), opp_all, 1.0), pol.power) if isinstance(pol, Race) else None
+    tables = outlook(grid, F, np.where(np.isfinite(opp_all), opp_all, 1.0), pol.power, pol.risks) if isinstance(pol, Race) else None
     wins, savings, leads = [], [], []
     for _ in range(trials):
         idx, h = string(blocks, tip, TRIAL_TIPS, rng)
@@ -93,11 +93,13 @@ def policies(grid: str = DEFAULT_GRID) -> list[Duel]:
 
 
 def races(spec: str | None) -> list[Race]:
-    """Every combination of the Race settings in `spec`, e.g. "taste=0.05,0.15;half=150"; none without a spec."""
+    """Every combination of the Race settings in `spec`, e.g. "taste=0.05,0.15;risks=0,0|0.1|0.2|0.35"; none without a
+    spec. One setting of `risks` is a whole list, its weights joined with |."""
     if not spec:
         return []
-    names, values = zip(*[(n, [float(v) for v in vs.split(",")]) for n, vs in (part.split("=") for part in spec.split(";"))])
-    return [Race(**{n: int(v) if n == "back" else v for n, v in zip(names, combo)}) for combo in itertools.product(*values)]
+    read = {"back": int, "risks": lambda v: tuple(float(x) for x in v.split("|"))}
+    names, values = zip(*[(n, [read.get(n, float)(v) for v in vs.split(",")]) for n, vs in (part.split("=") for part in spec.split(";"))])
+    return [Race(**dict(zip(names, combo))) for combo in itertools.product(*values)]
 
 
 def named(pol: Duel | Race) -> dict:

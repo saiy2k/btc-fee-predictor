@@ -106,7 +106,7 @@ def one_k(args) -> list[dict]:
     for target, rule, m, opp in opponents:
         for pol in policies(grid_spec) + races(race_spec):
             if isinstance(pol, Race):
-                both = outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power)
+                both = outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power, pol.risks)
                 res = []
                 for s, x in zip(starts, wins):
                     y = np.r_[np.arange(max(0, x[0] - pol.back), x[0]), x]      # block times are not always in height order
