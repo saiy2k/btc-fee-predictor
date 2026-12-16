@@ -26,9 +26,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import httpx
-
 from core.blockstats import fee_stats
+from data.connect import connect
 from data.fetch_blocks import BASE, RAW_DIR, Throttle, get_json
 
 
@@ -85,9 +84,7 @@ def main() -> None:
     lock = threading.Lock()
     done = fixed_n = raw_n = 0
     t0 = time.time()
-    limits = httpx.Limits(max_connections=args.workers, max_keepalive_connections=args.workers)
-    with httpx.Client(timeout=60, limits=limits, headers={"User-Agent": "python-httpx"}) as client, \
-            out_path.open("a") as out, ThreadPoolExecutor(args.workers) as pool:
+    with connect(60, args.workers) as client, out_path.open("a") as out, ThreadPoolExecutor(args.workers) as pool:
         futures = {pool.submit(repair, client, throttle, b, stats): b for b in todo}
         for fut in as_completed(futures):
             block, fixed = futures[fut], fut.result()

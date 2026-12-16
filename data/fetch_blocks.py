@@ -33,6 +33,8 @@ from pathlib import Path
 
 import httpx
 
+from data.connect import connect
+
 BASE = "https://mempool.space"
 RAW_DIR = Path(__file__).parent / "raw" / "blocks"
 PAGE = 15
@@ -147,9 +149,7 @@ def main() -> None:
     lock = threading.Lock()
     n_pages = n_int = 0
     t0 = time.time()
-    limits = httpx.Limits(max_connections=args.workers, max_keepalive_connections=args.workers)
-    with httpx.Client(timeout=30, limits=limits, headers={"User-Agent": "python-httpx"}) as client, \
-            out_path.open("a") as out, ThreadPoolExecutor(args.workers) as pool:
+    with connect(30, args.workers) as client, out_path.open("a") as out, ThreadPoolExecutor(args.workers) as pool:
         futures = {pool.submit(fetch_page, client, throttle, t, args.max_fetch, stats): t for t in tops}
         for fut in as_completed(futures):
             blocks = fut.result()

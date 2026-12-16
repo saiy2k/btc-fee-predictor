@@ -23,6 +23,7 @@ from pathlib import Path
 
 import httpx
 
+from data.connect import connect
 from data.fetch_mempool_log import RAW_DIR as RAW_MEMPOOL
 from data.fetch_mempool_log import URL as JOHOE_URL
 from data.fetch_mempool_log import offset_for
@@ -82,8 +83,8 @@ def pull_johoe(since: int) -> None:
 
 def main() -> None:
     t0 = time.time()
-    with httpx.Client(timeout=30, headers={"User-Agent": "python-httpx"}) as c:
-        tip = int(c.get(MEMPOOL_API).text)
+    with connect(30) as c:
+        tip = int(c.get(MEMPOOL_API).raise_for_status().text)
     have = heights_on_disk()
     end = tip - 1
     if end > have:
