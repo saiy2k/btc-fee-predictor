@@ -7,17 +7,18 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 *Updated as the run goes.*
 
 - **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
-- **Live board:** five teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
+- **Live board:** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
   - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
   - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
   - `duel3/…`: averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18);
   - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). It runs a rehearsal race that ends when the freeze starts;
-  - `duel5/…`: the average of `duel2/…`'s and `duel3/…`'s chances, and a plan that also chooses how far to stray from the opponent (from block 980,321, section 23). Best in the tests so far.
+  - `duel5/…`: the average of `duel2/…`'s and `duel3/…`'s chances, and a plan that also chooses how far to stray from the opponent (from block 980,321, section 23);
+  - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 16 December 00:25 UTC, 220 to 223 blocks, not frozen yet):** `duel2/…` wins all 5 duels: `fastestFee` 19% cheaper, whole-number `fastestFee` 25%, Core target 2 33%, Core target 3 47%, `halfHourFee` 16%. The lead on time is thin: 1, 1, 0, 0 and 5 blocks. Against quotes asked again a minute later it is 1 to 4 blocks behind in four of the five. `duel5/…` also wins all 5, 20 to 39% cheaper, but over only 17 to 20 blocks. The frozen race decides.
-- **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24).
-- **Still to decide (17 December):** which team races in the frozen days, on every live block by then.
+- **Live so far (14 December 07:20 to 16 December 08:35 UTC, not frozen yet):** every team is cheaper than every opponent, and on time about as often, give or take a block or two. `duel/…` (about 266 blocks) wins all 5 duels, 12 to 46% cheaper. `duel2/…` (264) wins 4 and is one block behind on Core target 2. `duel4/…` (112) wins 3 and is one block behind on the two Core duels. `duel5/…` (62) is 32 to 48% cheaper but one or two blocks behind in three duels (section 25). The frozen race decides.
+- **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
+- **Still to decide (17 December):** which team races in the frozen days, on every live block by then (`experiments/pick_team.py`).
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -613,3 +614,55 @@ None of this favours either side. It only wastes blocks. But the frozen race wil
 - **A made-up world** where a quarter of all requests fail and one of three servers is dead: in two runs of 150 blocks every block got its bids. mempool.space's quotes were missing on 2 of the 300, Core's on 6.
 - **Beside the live collector**, on a copy of the database, for six blocks. With the final version, all 25 duel bids were the same as live on both blocks compared, and were in 12 seconds after the block.
 - **Live** from block 980,341.
+
+### 25. Blocks land exactly on 1.0, and a sixth team (16 December, 08:00 UTC)
+
+**Why `duel5/…` slipped.** After 53 blocks it was one or two blocks behind on time in both next-block duels and in the Core target 2 one. On 980,346, 980,352 and 980,360 the same thing happened: the cheapest seat was exactly 1.000 sat/vB, we bid about 0.24 and the opponent 1.0 or more. Its other chances hold up: it claimed 41.6 on-time bids and got 44. So part of this is bad luck, and the rest is a flaw in the chances.
+
+**The flaw.** About one block in eleven has its cheapest seat at exactly 1.000 (670 of 7,489 in two months of history, 24 of 250 live). A bid that ties with the cheapest seat is on time, so 1.000 is a good price. The chances gave those blocks 1.5% to 4% and spread the rest over prices where hardly any block lands. One cause is the queue formula. johoe's log counts the queue in buckets, such as 1.0 to 1.2, and the formula spread the seats evenly inside a bucket. Really, 52% of that bucket's blocks sit at exactly 1.000 and 76% at 1.01 or below.
+
+**The fix.** Inside a bucket the chance now rises where blocks really landed, in the 50 days before the live board started (`bucket_shares` in `model_a/queue_formula.py`). It has its own stage 2 (`models/stage2b_h{k}.json`), refitted with the others every 6 hours.
+
+**On about 460 live blocks,** cost against the opponent's at the same number of on-time blocks:
+
+| Duel | `duel5/…`'s chances | With the fix |
+|---|---|---|
+| `fastestFee` | −18.9% | −18.7% |
+| `fastestFee` whole numbers | −27.1% | −24.6% |
+| Core target 2 | −33.6% | −37.2% |
+| Core target 3 | −45.5% | −47.0% |
+| `halfHourFee` | −31.8% | −33.8% |
+
+**When the market turns.** The plan learns its price from the last few hundred blocks. What if those were busy and the race is calm, or the other way round? 300 three-day races each, made of live stretches, share won:
+
+| Duel | Busy before, calm race: as is / with the fix | Calm before, busy race: as is / with the fix |
+|---|---|---|
+| `fastestFee` | 99.3% / 99.0% | 100% / 100% |
+| `fastestFee` whole numbers | 98.7% / 99.3% | 100% / 100% |
+| Core target 2 | **91.3% / 97.7%** | 100% / 100% |
+| Core target 3 | 99.7% / 99.7% | 100% / 100% |
+| `halfHourFee` | 100% / 100% | 100% / 100% |
+
+There are only 7 busy and 8 calm stretches to build from, so a difference of a point or two means nothing. Core target 2 is the thinnest duel, and the only one where the fix clearly helps.
+
+**On two months of history** the plan won all 187 next-block races against the rebuilt `fastestFee`, with and without the fix, and 185 or 186 of 186 against the rebuilt `halfHourFee`. Within 2 blocks there are only stand-ins for Core. Against the hardest of them it won 80.7% without and 84.5% with the fix.
+
+**So `duel6/…`** is `duel5/…` with the fix. It bids live from block 980,383, in the same rehearsal race. Which of the two gets frozen is decided on 17 December.
+
+`experiments/pick_team.py` runs all teams through such races, whatever the market does, on every live block so far. It will pick the team.
+
+**Tried and left out:**
+
+- correcting the finished chances price by price, or the trained model's: about the same within 2 and 3 blocks, worse for the next block;
+- a larger share for the formula (0.7 instead of 0.6): the same;
+- a plan that forgets the past twice as fast: a little better when the market turns, a little worse on history.
+
+### 26. The line changed, and five of mempool.space's servers went silent (16 December, 08:15 UTC)
+
+**The fault.** Around 07:48 UTC the Mac's internet traffic stopped going through its VPN. Since then five of mempool.space's eight servers do not answer, among them all that hold the whole queue. The other three hold about 56% of it. On blocks 980,383 to 980,385 stage 2 therefore stood aside, the opponents' quotes came from one of those three, and the bids took 24 seconds, because the collector kept looking for a better server.
+
+**What it would cost if it lasted.** On the live blocks, bidding without stage 2 cuts the saving against `halfHourFee` from 32% to 16%, and against Core by 3 to 5 points. The next-block duels hardly change.
+
+**The fix.** Every server also has an address of the newer kind (IPv6), and on this line all eight answer there. The collector only used the older kind. Now it knows both, and goes on with the other one when a server gives no answer. If the line changes back, it finds its way back the same way. Live from block 980,386.
+
+**Tested** in the made-up world, with one server that answers only at its second address: 300 of 300 blocks got their bids. On the real line all eight servers answered from the second round of questions on, and a complete look at the queue took 0.4 seconds.
