@@ -1,0 +1,977 @@
+[
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel4",
+  "looks back on":"all",
+  "races in":"all",
+  "won":0.9966666667,
+  "saving":0.1752804504,
+  "lead":2.59,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.085246509,
+  "lead":3.0166666667,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.2724994045,
+  "lead":2.18,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9633333333,
+  "saving":0.2267133594,
+  "lead":1.66,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":0.9933333333,
+  "saving":0.0732004238,
+  "lead":3.4166666667,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel5",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.1715954838,
+  "lead":2.4733333333,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1099818253,
+  "lead":2.6533333333,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.2608014759,
+  "lead":2.17,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9866666667,
+  "saving":0.2164385922,
+  "lead":1.9066666667,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.0922686939,
+  "lead":3.0033333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel6",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.1770530404,
+  "lead":2.6,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1188007476,
+  "lead":2.7866666667,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.2715120555,
+  "lead":2.5466666667,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9966666667,
+  "saving":0.2344239023,
+  "lead":2.06,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.0990766786,
+  "lead":3.1833333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel4",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.2494284343,
+  "lead":3.0333333333,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2203137178,
+  "lead":4.57,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.2925176099,
+  "lead":2.2533333333,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.98,
+  "saving":0.2434807138,
+  "lead":1.7,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1960660073,
+  "lead":5.1333333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel5",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.2472292459,
+  "lead":2.8933333333,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2125886807,
+  "lead":4.1766666667,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.2767998375,
+  "lead":2.23,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9866666667,
+  "saving":0.2199973088,
+  "lead":1.8933333333,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1982993735,
+  "lead":4.8833333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel6",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.248836459,
+  "lead":3.0766666667,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2184957853,
+  "lead":4.41,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.2836666251,
+  "lead":2.5833333333,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9933333333,
+  "saving":0.2421457629,
+  "lead":2.0166666667,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h1-vs-fastestFee-integer",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2026528516,
+  "lead":5.24,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel4",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.1903431348,
+  "lead":4.7433333333,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1829068794,
+  "lead":5.5433333333,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":0.9333333333,
+  "saving":0.178350361,
+  "lead":2.7466666667,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.8833333333,
+  "saving":0.188033471,
+  "lead":1.71,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1747920257,
+  "lead":5.7,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel5",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.1738622153,
+  "lead":4.2133333333,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1944803619,
+  "lead":4.9366666667,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":0.9733333333,
+  "saving":0.1940190642,
+  "lead":3.1666666667,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9233333333,
+  "saving":0.2048602103,
+  "lead":2.5266666667,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1799211608,
+  "lead":5.01,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel6",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.182428747,
+  "lead":4.4366666667,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2070875843,
+  "lead":5.03,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":0.9866666667,
+  "saving":0.2309378643,
+  "lead":3.7566666667,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9566666667,
+  "saving":0.231449424,
+  "lead":3.0933333333,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h2-vs-core2",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1879047701,
+  "lead":5.1433333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel4",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.3070625158,
+  "lead":7.49,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2953658337,
+  "lead":7.7066666667,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":0.9966666667,
+  "saving":0.3689129409,
+  "lead":6.3633333333,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":0.9833333333,
+  "saving":0.3745789247,
+  "lead":6.29,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.2877352509,
+  "lead":7.5,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel5",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.3061914351,
+  "lead":6.8766666667,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.3244746381,
+  "lead":7.0,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":0.9966666667,
+  "saving":0.4181723698,
+  "lead":6.4833333333,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.4154510631,
+  "lead":6.7466666667,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.3136608762,
+  "lead":6.7466666667,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel6",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.296657269,
+  "lead":6.9666666667,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.3161622354,
+  "lead":7.0133333333,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.4190707741,
+  "lead":6.6266666667,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.4229245421,
+  "lead":7.04,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-core3",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.307231433,
+  "lead":6.7733333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel4",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.2177568659,
+  "lead":6.5,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":0.9966666667,
+  "saving":0.0932249605,
+  "lead":5.8666666667,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.3108312453,
+  "lead":5.3666666667,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel4",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.3675517869,
+  "lead":4.1033333333,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel4",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":0.9866666667,
+  "saving":0.0799202338,
+  "lead":5.9833333333,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel5",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.2285907622,
+  "lead":5.57,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1259565583,
+  "lead":5.6433333333,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.3348691849,
+  "lead":4.95,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel5",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.3793639538,
+  "lead":4.0233333333,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel5",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1100605608,
+  "lead":5.6566666667,
+  "stretches":[
+   8,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel6",
+  "looks back on":"all",
+  "races in":"all",
+  "won":1.0,
+  "saving":0.2341115246,
+  "lead":5.71,
+  "stretches":[
+   23,
+   23
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1345368853,
+  "lead":5.6933333333,
+  "stretches":[
+   7,
+   7
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.333968676,
+  "lead":5.02,
+  "stretches":[
+   8,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel6",
+  "looks back on":"busy",
+  "races in":"calm",
+  "won":1.0,
+  "saving":0.3774454058,
+  "lead":4.2033333333,
+  "stretches":[
+   7,
+   8
+  ]
+ },
+ {
+  "duel":"h3-vs-halfHourFee",
+  "team":"duel6",
+  "looks back on":"calm",
+  "races in":"busy",
+  "won":1.0,
+  "saving":0.1191080606,
+  "lead":5.6966666667,
+  "stretches":[
+   8,
+   7
+  ]
+ }
+]

@@ -18,7 +18,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
 - **Live so far (14 December 07:20 to 16 December 12:40 UTC, not frozen yet):** every team is cheaper than every opponent, and on time about as often, give or take a block or two. `duel/…` (about 289 blocks) wins all 5 duels, 12 to 44% cheaper. `duel2/…` (287) wins all 5 too, 16 to 44% cheaper, two of them by an equal on-time count. `duel4/…` (134) wins 4, one block behind on Core target 2. `duel5/…` (84) wins 4, 27 to 40% cheaper, one block behind on `fastestFee`. `duel6/…` (25) wins 4, one block behind on Core target 2. The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
-- **Still to decide (17 December):** which team races in the frozen days, on every live block by then (`experiments/pick_team.py`).
+- **Still to decide (17 December):** which team races in the frozen days, on every live block by then (`experiments/pick_team.py`). `duel6/…` leads so far (section 28).
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -682,3 +682,24 @@ There are only 7 busy and 8 calm stretches to build from, so a difference of a p
 | 8 and more | 13 | 0.414 | 0.378 |
 
 Within 2 and 3 blocks it looks the same: a little better with stage 2, or level. So it needs no extra guard for a surge. (Below 2 sat/vB this test says nothing: johoe's log is too coarse there, and that is where the live board has plenty of blocks of its own.)
+
+### 28. A first look at the final choice: `duel6/…` (16 December, 13:05 UTC)
+
+`experiments/pick_team.py` on the 493 live tips so far. 300 simulated three-day races per duel, team and market. Share won:
+
+| Duel | Market | `duel4/…` | `duel5/…` | `duel6/…` |
+|---|---|---|---|---|
+| `fastestFee` | calm / calm after busy | 100% / 96.3% | 100% / 98.7% | 100% / 99.7% |
+| `fastestFee` whole numbers | calm / calm after busy | 100% / 98.0% | 100% / 98.7% | 100% / 99.3% |
+| Core target 2 | calm / calm after busy | 93.3% / 88.3% | 97.3% / 92.3% | 98.7% / 95.7% |
+| Core target 3 | calm / calm after busy | 99.7% / 98.3% | 99.7% / 100% | 100% / 100% |
+| `halfHourFee` | calm / calm after busy | 100% / 100% | 100% / 100% | 100% / 100% |
+
+In the other markets (as it comes, busy, busy after calm) `duel5/…` and `duel6/…` won every race, and `duel4/…` at least 98.7%. `duel6/…` is best or level in every cell, so it is the likely finalist. The last run, with one more day of blocks, is on 17 December.
+
+A caution: these races are strung together from the few calm and busy stretches of eight days, and I have been looking at the same blocks while building the teams. The real win chance is lower than these numbers.
+
+**Tried in the queue formula and left out.** Both changed the cost at a given on-time rate by 2% at most, in either direction:
+
+- *The real pace of blocks* since the last difficulty change (8% faster to 9% slower than one every 10 minutes) instead of a flat 10 minutes.
+- *Blocks that take nothing below 1 sat/vB.* After a cheap block, 42% of the Ocean pool's blocks and 21% of ViaBTC's had their cheapest seat at exactly 1.0, even when they came quickly. For the other big pools it is 2 to 7%. That explains part of section 25. But nobody knows which pool finds the next block, and the chances already carry the average.
