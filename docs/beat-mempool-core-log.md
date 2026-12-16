@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 16 December 08:35 UTC, not frozen yet):** every team is cheaper than every opponent, and on time about as often, give or take a block or two. `duel/…` (about 266 blocks) wins all 5 duels, 12 to 46% cheaper. `duel2/…` (264) wins 4 and is one block behind on Core target 2. `duel4/…` (112) wins 3 and is one block behind on the two Core duels. `duel5/…` (62) is 32 to 48% cheaper but one or two blocks behind in three duels (section 25). The frozen race decides.
+- **Live so far (14 December 07:20 to 16 December 12:40 UTC, not frozen yet):** every team is cheaper than every opponent, and on time about as often, give or take a block or two. `duel/…` (about 289 blocks) wins all 5 duels, 12 to 44% cheaper. `duel2/…` (287) wins all 5 too, 16 to 44% cheaper, two of them by an equal on-time count. `duel4/…` (134) wins 4, one block behind on Core target 2. `duel5/…` (84) wins 4, 27 to 40% cheaper, one block behind on `fastestFee`. `duel6/…` (25) wins 4, one block behind on Core target 2. The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **Still to decide (17 December):** which team races in the frozen days, on every live block by then (`experiments/pick_team.py`).
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
@@ -666,3 +666,19 @@ There are only 7 busy and 8 calm stretches to build from, so a difference of a p
 **The fix.** Every server also has an address of the newer kind (IPv6), and on this line all eight answer there. The collector only used the older kind. Now it knows both, and goes on with the other one when a server gives no answer. If the line changes back, it finds its way back the same way. Live from block 980,386.
 
 **Tested** in the made-up world, with one server that answers only at its second address: 300 of 300 blocks got their bids. On the real line all eight servers answered from the second round of questions on, and a complete look at the queue took 0.4 seconds.
+
+### 27. A retrain that failed, and a test for a fee surge (16 December, 12:45 UTC)
+
+**The fault.** The 12:20 UTC retrain stopped at its first step, the data download. The Mac's traffic goes through its VPN again, and there one of mempool.space's servers takes the call and then says nothing. The download always asked the first address it was given, which was that one. Trying again after 15 minutes would have failed the same way.
+
+**The fix.** The download now asks the next of mempool.space's addresses when one does not answer (`data/connect.py`, three new tests). The collector has done so since section 24.
+
+**What if fees surge during the frozen race?** Stage 2 learns from the live board only, and since 8 December the cheapest seat of mempool.space's first projected block has never been above 3.4 sat/vB there. On 4 and 5 December, blocks went up to 17. Does stage 2 go wrong at prices it has never seen? To find out I cut projected blocks from johoe's log for the two months before the board started, and gave them to today's stage 2. Log loss for the next block (lower is better):
+
+| First projected block's cheapest seat | Blocks | Without stage 2 | With stage 2 |
+|---|---|---|---|
+| 2 to 4 sat/vB | 343 | 0.508 | 0.493 |
+| 4 to 8 | 90 | 0.466 | 0.430 |
+| 8 and more | 13 | 0.414 | 0.378 |
+
+Within 2 and 3 blocks it looks the same: a little better with stage 2, or level. So it needs no extra guard for a surge. (Below 2 sat/vB this test says nothing: johoe's log is too coarse there, and that is where the live board has plenty of blocks of its own.)
