@@ -10,6 +10,7 @@ from live import sources
 from live.sources import DOUBTFUL, GOOD, SILENT, NoAnswer, Sources
 
 A, B, C = "10.0.0.1", "10.0.0.2", "10.0.0.3"
+A6, B6 = "2001:db8::92:1", "2001:db8::92:2"     # the same servers' other addresses, in the tests about those
 
 
 @pytest.fixture
@@ -17,13 +18,13 @@ def net(monkeypatch):
     """Sources whose mempool.space has the three servers A, B and C. `say` maps (server or site, path) to an answer: a
     text, a status code, an exception, a function giving one of those, or (seconds, answer) for a slow one. `asked`
     lists the requests as they came in."""
-    monkeypatch.setattr(sources.socket, "getaddrinfo", lambda *a: [(0, 0, 0, "", (s, 443)) for s in (C, A, B)])
+    addresses(monkeypatch, C, A, B)
     monkeypatch.setattr(sources, "HEAD_START", 0.15)
     say, asked = {}, []
 
     def answer(request):
         host, path = request.url.host, request.url.path.removeprefix("/api/")
-        if host in (A, B, C):     # an address, but the certificate and the server must see the name
+        if host in (A, B, C, A6, B6):     # an address, but the certificate and the server must see the name
             assert request.headers["host"] == request.extensions["sni_hostname"] == "mempool.space"
         asked.append((host, path))
         a = say.get((host, path), 404)
@@ -85,8 +86,48 @@ def test_a_request_can_have_a_second_try(net):
     assert net.standing[A] == SILENT
 
 
+def addresses(monkeypatch, *found):
+    monkeypatch.setattr(sources.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", (s, 443)) for s in found])
+
+
+def test_a_silent_server_is_asked_at_its_other_address(net, monkeypatch):
+    addresses(monkeypatch, B6, A6, C, B, A)
+    net.find_servers()
+    assert net.servers == [A, B, C] and net.ways == {A: [A, A6], B: [B, B6], C: [C]}
+    net.say |= {(A, TIP): HANGS, (A6, TIP): "a", (B, TIP): HANGS, (B6, TIP): HANGS, (C, TIP): HANGS}
+    assert net.ask(A, TIP, tries=2) == b"a"
+    net.asked.clear()
+    assert net.ask(A, TIP) == b"a" and net.asked == [(A6, TIP)]    # it stays with the one that works
+    net.find_servers()
+    assert net.ways[A] == [A6, A]                               # looking the addresses up again keeps that
+    net.say[(A6, TIP)] = 429                                    # an answer, if not the one we want: no reason to turn
+    with pytest.raises(httpx.HTTPStatusError):
+        net.ask(A, TIP, tries=2)
+    assert net.ways[A] == [A6, A]
+    net.asked.clear()
+    for s in (B, C):
+        with pytest.raises(httpx.ConnectTimeout):
+            net.ask(s, TIP, tries=3)
+    assert [s for s, _ in net.asked] == [B, B6, B, C, C, C]
+
+
+def test_two_questions_that_fail_together_turn_to_the_other_address_once(net, monkeypatch):
+    addresses(monkeypatch, A, A6)
+    net.find_servers()
+    net.say |= {(A, TIP): (0.1, HANGS), (A6, TIP): "a"}
+    assert list(net.pool.map(lambda _: safe_ask(net, A), range(2))) == [None, None]
+    assert net.ways == {A: [A6, A]}
+
+
+def safe_ask(net, server):
+    try:
+        return net.ask(server, TIP)
+    except httpx.HTTPError:
+        return None
+
+
 def test_without_dns_the_known_servers_stay(net, monkeypatch):
-    monkeypatch.setattr(sources.socket, "getaddrinfo", lambda *a: (_ for _ in ()).throw(OSError("no DNS")))
+    monkeypatch.setattr(sources.socket, "getaddrinfo", lambda *a, **kw: (_ for _ in ()).throw(OSError("no DNS")))
     net.find_servers()
     assert net.servers == [A, B, C]
     assert Sources().servers == ["mempool.space"]               # none known: by its name

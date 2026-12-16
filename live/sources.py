@@ -1,6 +1,6 @@
 """Every public feed the live benchmark reads. Read-only; nothing is broadcast.
 
-mempool.space runs several servers, each at an address of its own, and they do not always agree or even answer (run
+mempool.space runs several servers, each at addresses of its own, and they do not always agree or even answer (run
 log, section 22). On a bad line any request can take seconds, and a new connection more (section 24). So a small
 question goes to several servers at once and the best answer counts, a big file comes from two at once, whichever is
 through first, and connections are kept open. `Sources` may be used from several threads."""
@@ -8,6 +8,7 @@ through first, and connections are kept open. `Sources` may be used from several
 from __future__ import annotations
 
 import json
+import re
 import socket
 import time
 from collections.abc import Callable, Iterator
@@ -45,16 +46,24 @@ class Sources:
         self.client = httpx.Client(timeout=httpx.Timeout(10, connect=8), headers={"User-Agent": "python-httpx"},
                                    limits=httpx.Limits(max_connections=None, max_keepalive_connections=None, keepalive_expiry=55))
         self.pool = ThreadPoolExecutor(64)
-        self.standing: dict[str, int] = {}     # mempool.space's addresses
+        self.ways: dict[str, list[str]] = {}   # mempool.space's servers and their addresses, the one to ask at first
+        self.standing: dict[str, int] = {}
         self.find_servers()
 
     # --- how to ask -------------------------------------------------------------
     def find_servers(self) -> None:
+        """Looks up mempool.space's servers. Each has an IPv4 address, which we call it by, and an IPv6 one that ends in
+        the same number. On some lines only one of the two gets through (run log, section 26)."""
         try:
-            found = {a[4][0] for a in socket.getaddrinfo(HOST, 443, socket.AF_INET, socket.SOCK_STREAM)}
+            found = {a[4][0] for a in socket.getaddrinfo(HOST, 443, type=socket.SOCK_STREAM)}
         except OSError:
             found = set()                      # no answer from DNS: the servers known so far
-        self.standing = {s: self.standing.get(s, DOUBTFUL) for s in found or self.standing or {HOST}}
+        same: dict[str, list[str]] = {}
+        for address in sorted(found, key=lambda a: (":" in a, a)):
+            same.setdefault(re.split("[.:]", address)[-1], []).append(address)
+        ways = {w[0]: w for w in same.values()} or self.ways or {HOST: [HOST]}
+        self.ways = {s: old if sorted(old := self.ways.get(s, [])) == sorted(w) else w for s, w in ways.items()}
+        self.standing = {s: self.standing.get(s, DOUBTFUL) for s in ways}
 
     @property
     def servers(self) -> list[str]:
@@ -66,16 +75,22 @@ class Sources:
             self.standing[server] = standing
 
     def ask(self, server: str, path: str, tries: int = 1, read: float = 5) -> bytes:
-        """One mempool.space server's answer. `read`: how many seconds it may stay silent in the middle of it."""
+        """One mempool.space server's answer. `read`: how many seconds it may stay silent in the middle of it. If its
+        address gives no answer at all, the next question goes to its other one."""
         for left in reversed(range(tries)):
+            way = self.ways.get(server, [server])[0]
             try:
-                r = self.client.get(f"https://{server}/api/{path}", headers={"Host": HOST}, timeout=httpx.Timeout(read, connect=8),
+                r = self.client.get(f"https://{f'[{way}]' if ':' in way else way}/api/{path}", headers={"Host": HOST},
+                                    timeout=httpx.Timeout(read, connect=8),
                                     extensions={"sni_hostname": HOST})     # so the certificate is still checked
                 r.raise_for_status()
                 break
             except httpx.HTTPError as e:
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 404:
                     raise                      # a block it does not know yet, which is no fault
+                ways = self.ways.get(server, [])
+                if isinstance(e, httpx.TransportError) and ways[:1] == [way]:     # no other thread has moved on already
+                    self.ways[server] = [*ways[1:], way]
                 if not left:
                     self.rate(server, SILENT)
                     raise

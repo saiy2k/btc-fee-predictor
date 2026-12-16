@@ -263,6 +263,7 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
         snapshot, blocks=model_blocks(con, height), johoe_2h=johoe.result()[0], first_seen=first_seen, con=con))
     bid_delay = time.time() - first_seen
 
+    src.pool.submit(src.find_servers)     # in case the line or their addresses have changed
     if next_block_is_out(con, src, look, height):
         con.execute("update bids set status = 'late' where tip_hash = ? and status = 'on_time'", (block_hash,))
         con.commit()
@@ -312,10 +313,13 @@ def catch_up(con: sqlite3.Connection, src: Sources) -> int:
     """Fill in the blocks that came while the collector was down. Returns the newest height."""
     record_interrupted(con)
     last = con.execute("select max(height) as height from blocks").fetchone()["height"]
-    tips = [src.block(h) for h in src.tips()]
-    if not tips:
+    for _ in range(3):
+        if tips := src.tips():
+            break
+        time.sleep(10)     # by then the servers are asked at their other addresses
+    else:
         raise NoAnswer("no mempool.space server answers")     # live/keepalive.sh starts us again
-    tip = max(b["height"] for b in tips)
+    tip = max(src.block(h)["height"] for h in tips)
     if last is not None and tip > last:
         con.execute("insert into gaps values (?,?,?)", (time.time(), last, tip))
         con.commit()

@@ -10,7 +10,7 @@ import pytest
 from live import collector, sources
 from live.adapters import Adapter, from_quote, last_block
 from live.db import connect
-from live.sources import DOUBTFUL, GOOD, Sources
+from live.sources import DOUBTFUL, GOOD, SILENT, Sources
 
 A, B, C = "10.0.0.1", "10.0.0.2", "10.0.0.3"
 BASE = 980_000
@@ -32,6 +32,7 @@ class World:
         tip = BASE + 25
         self.servers = {s: {"height": tip, "processed": None, "queue": QUEUE} for s in (A, B, C)}
         self.down: set[str] = set()      # addresses and sites that do not answer
+        self.other_ways: dict[str, str] = {}     # second addresses, and which server each is
         self.raw: set[str] = set()       # blocks served with raw feerates only
         self.rebuildable = True
 
@@ -48,6 +49,7 @@ class World:
         host, path = request.url.host, request.url.path
         if host in self.down:
             raise httpx.ConnectTimeout("hangs")
+        host = self.other_ways.get(host, host)
         a = self.other(host, path) if host not in self.servers else self.mempool_space(self.servers[host], path.removeprefix("/api/"))
         return httpx.Response(404) if a is None else httpx.Response(200, text=a if isinstance(a, str) else json.dumps(a))
 
@@ -83,7 +85,7 @@ class World:
 @pytest.fixture
 def world(monkeypatch):
     w = World()
-    monkeypatch.setattr(sources.socket, "getaddrinfo", lambda *a: [(0, 0, 0, "", (s, 443)) for s in w.servers])
+    monkeypatch.setattr(sources.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", (s, 443)) for s in [*w.servers, *w.other_ways]])
     monkeypatch.setattr(sources, "HEAD_START", 0.1)
     monkeypatch.setattr(sources, "CATCH_UP", 0.01)
     monkeypatch.setattr(sources, "effective_summary", lambda txs, raw: [{**t, "rate": 3 * t["rate"]} for t in txs])
@@ -281,6 +283,15 @@ def test_the_opponents_are_asked_again_a_minute_later(con, src, world, running, 
     monkeypatch.setattr(collector, "REQUOTES", [Adapter("fastest@60s", "v1", 1, from_quote("mempool_precise", "fastestFee"))])
     running(lambda: world.all_at(BASE + 26), lambda: None, lambda: world.all_at(BASE + 27), blocks=2)
     assert bids(con, BASE + 26)["fastest@60s"] == ("on_time", 3.5)
+
+
+def test_a_start_on_a_line_where_only_the_second_addresses_answer(con, src, world):
+    world.down, world.other_ways = {A, B, C}, {"2001:db8::1": A, "2001:db8::3": C}
+    src.find_servers()
+    assert collector.catch_up(con, src) == BASE + 25
+    assert src.servers == [A, C, B] and src.ways[A][0] == "2001:db8::1" and src.standing[B] == SILENT
+    new_block(con, src, world)
+    assert len(bids(con, BASE + 26)) == 4 and src.standing[A] == GOOD
 
 
 def test_the_first_round_after_an_outage_records_the_gap(con, src, world):
