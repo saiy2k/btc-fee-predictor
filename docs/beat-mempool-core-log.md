@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
 - **Live so far (14 December 07:20 to 15 December 21:05 UTC, 202 to 204 blocks, not frozen yet):** `duel2/…` wins all 5 duels: `fastestFee` 19% cheaper, whole-number `fastestFee` 26%, Core target 2 38%, Core target 3 48%, `halfHourFee` 14%. The lead on time is thin: 1, 1, 0, 0 and 5 blocks. Against quotes asked again a minute later it is 1 to 4 blocks behind in four of the five. The frozen race decides.
-- **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22).
+- **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24).
 - **Still to decide (17 December):** which team races in the frozen days, on every live block by then.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
@@ -586,3 +586,30 @@ On the two months of history (no stage 2) it won 94.8% instead of 90.7% of the r
 These are the live blocks I have been looking at for two days, and some of the ideas came from them. The fair test is ahead: `duel5/…` bids live from 15 December 20:33 UTC, in the same rehearsal race as `duel4/…`.
 
 **Checked and left alone.** The plan must guess how much luck is still to come. I tried seven other guesses on history and three of them on the live stretches. On history the differences were within noise. On the live stretches all won 99.5% to 100% of the races, and the more cautious ones saved up to 8 points less. The settings stay.
+
+### 24. A bad line, and a collector that no longer waits in a queue (16 December, 00:15 UTC)
+
+**The fault.** On the evening of 15 December the Mac's internet connection (which goes through a VPN) started losing about one packet in ten. The collector asked for one thing after the other, about fifteen per block, and every lost packet held up the rest:
+
+| Block | Bids after | What it cost |
+|---|---|---|
+| 980,330 | 46 s | The next block came first, so the bids were late and do not count. |
+| 980,331 | 107 s | mempool.space's exact quote could not be had, so two of the five duels have no result. |
+| 980,334 | 147 s | The raw block could not be had, so every duel contestant copied its opponent: five ties. |
+
+None of this favours either side. It only wastes blocks. But the frozen race will run for three days on the same line.
+
+**The change.** Everything is now fetched side by side:
+
+- **Small questions** (is there a new block, what is in the queue, what are the quotes) go to several of mempool.space's servers at once, and the first good answer counts.
+- **A block's fee figures** come from any server that has them. On three of five blocks I watched, some servers had exact figures from the first second and the others only whole numbers for at least 90 seconds. Asking them all often saves downloading the block's full list of transactions, up to half a megabyte.
+- **Big files** come from two servers at once, whichever is through first.
+- **Connections** to all servers stay open. Opening one took 2 to 8 seconds that evening.
+
+**The opponents are asked no earlier than before.** The new collector could bid 4 seconds after a block. But Core's public quote is cached for a minute. When the old collector asked for it, about 11 seconds after the block, it had already changed with the block in a third of the cases where the block changed it. Asking after 1 second would nearly always catch the old quote. So the quotes are still asked for 10 seconds after the block, and the bids follow about 2 seconds later, on a good line and a bad one.
+
+**How it was tested:**
+
+- **A made-up world** where a quarter of all requests fail and one of three servers is dead: in two runs of 150 blocks every block got its bids. mempool.space's quotes were missing on 2 of the 300, Core's on 6.
+- **Beside the live collector**, on a copy of the database, for six blocks. With the final version, all 25 duel bids were the same as live on both blocks compared, and were in 12 seconds after the block.
+- **Live** from block 980,341.
