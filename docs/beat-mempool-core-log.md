@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 16 December 12:40 UTC, not frozen yet):** every team is cheaper than every opponent, and on time about as often, give or take a block or two. `duel/…` (about 289 blocks) wins all 5 duels, 12 to 44% cheaper. `duel2/…` (287) wins all 5 too, 16 to 44% cheaper, two of them by an equal on-time count. `duel4/…` (134) wins 4, one block behind on Core target 2. `duel5/…` (84) wins 4, 27 to 40% cheaper, one block behind on `fastestFee`. `duel6/…` (25) wins 4, one block behind on Core target 2. The frozen race decides.
+- **Live so far (14 December 07:20 to 16 December 18:35 UTC, not frozen yet):** the first five teams win all five duels: `duel/…` (about 323 blocks) 11 to 37% cheaper, `duel2/…` (321) 12 to 36%, `duel3/…` (171) 1 to 32%, `duel4/…` (168) 10 to 19%, `duel5/…` (118) 12 to 22%. On time they are 1 to 10 blocks ahead. `duel6/…` has only 59 blocks, all from a hard stretch: ahead on time in all five, but dearer in three (section 29). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **Still to decide (17 December):** which team races in the frozen days, on every live block by then (`experiments/pick_team.py`). `duel6/…` leads so far (section 28).
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
@@ -703,3 +703,27 @@ A caution: these races are strung together from the few calm and busy stretches 
 
 - *The real pace of blocks* since the last difficulty change (8% faster to 9% slower than one every 10 minutes) instead of a flat 10 minutes.
 - *Blocks that take nothing below 1 sat/vB.* After a cheap block, 42% of the Ocean pool's blocks and 21% of ViaBTC's had their cheapest seat at exactly 1.0, even when they came quickly. For the other big pools it is 2 to 7%. That explains part of section 25. But nobody knows which pool finds the next block, and the chances already carry the average.
+
+### 29. A hard stretch, and what past weekends say (16 December, 18:50 UTC)
+
+**The stretch.** From 08:00 to 18:00 UTC (59 blocks) the cheapest seat jumped between 0.19 and 5.4 sat/vB, and every team's lead on cost shrank. `duel6/…` has raced in no other blocks. It is ahead on time in all five duels, but dearer in three: 2% against `fastestFee`, 9% against Core target 2 and 2% against Core target 3.
+
+**Were its chances wrong? No.** It claimed 48.6 on-time bids for the next block and got 46, 53.6 and got 53 within 2, 51.1 to 54.6 and got 51 to 53 within 3. With one price picked afterwards, the same chances match the opponents' on-time counts for 12 to 44% less money. The plan had spent the saving on being on time, as it does early in a race, and the saving it counted on did not come.
+
+**Does that habit lose races?** I ran the teams through the live blocks in their real order, from six different starts (9 December 00:00 to 16 December 00:00 UTC, 94 to 462 blocks) to now. `duel4/…`, `duel5/…` and `duel6/…` won all five duels from every start. From a seventh start, 51 blocks ago, `duel6/…` lost one duel by one block.
+
+This is a better test than the races of section 28. Those are strung together from a few stretches, so the same blocks turn up in what the plan looks back on and in the race itself. The plan knows them too well, and the win rates come out too high. In the real order no block comes twice. But it is only one history, so it cannot give a win rate.
+
+**Weekends.** The frozen race runs from Friday 07:00 to Monday 07:00 UTC, and the live board has not seen a weekend yet. In the two months of history there are eight such weekends. They look much like weekdays: the cheapest seat was at 1 sat/vB or more on 42% of the blocks, against 44%. Seven were like the live board so far, and one (4 December) had a fee surge. The plan on those weekends, in their real order, with `duel6/…`'s chances but no stage 2 (history has no projected blocks):
+
+| Against | Weekends won | Ahead on time by | Cheaper by |
+|---|---|---|---|
+| `fastestFee`, rebuilt | 8 of 8 | 2.9 blocks | 16% |
+| `fastestFee` whole numbers, rebuilt | 8 of 8 | 3.0 | 15% |
+| `halfHourFee`, rebuilt | 7 of 8 | 5.8 | 33% |
+| Within 2 blocks: 3 stand-ins for Core | 24 of 24 | 2.8 | 27% |
+| Within 3 blocks: 6 stand-ins for Core | 43 of 48 | 7.8 | 30% |
+
+The race lost to `halfHourFee` was the one with the fee surge: two blocks behind, 13% cheaper. After a surge fees fall, the opponent is on time on nearly every block, and there is nothing left to catch up on.
+
+**So nothing changes.** Weekends are no special risk, and the plan holds up in the real order.
