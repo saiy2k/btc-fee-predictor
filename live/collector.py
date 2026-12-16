@@ -7,6 +7,9 @@ external quotes, asks every contestant for a bid, writes the bids with their
 own timestamps, then scores whatever has matured. Bids are never backfilled:
 blocks that arrive while the collector is down get their statistics filled in
 (outcomes are facts) but no bids, and the outage is recorded in `gaps`.
+
+Everything a bid needs is fetched side by side, in threads (live/sources.py); only this module's main thread
+touches the database.
 """
 
 from __future__ import annotations
@@ -16,78 +19,102 @@ import json
 import sqlite3
 import time
 import traceback
+from collections.abc import Callable
+from concurrent.futures import Future
+from typing import Any
 
 from core.threshold import is_full, threshold
 from live.adapters import MAX_HORIZON, REQUOTES, Inputs, current
 from live.db import connect
 from live.scorer import rebuild, score_matured, unscore_from
-from live.sources import NoAnswer, Sources
+from live.sources import DOUBTFUL, GOOD, NoAnswer, Sources
 from model_a import stage2
 
 CONTEXT_BLOCKS = 20  # recent blocks kept on record: the averages and Model A's 12-block window
-REQUOTE_AFTER = 60   # seconds after first seeing a block that the duel opponents are asked again
-SERVER_TRIES = 8     # how many of mempool.space's servers to try for a complete, up-to-date projection (about 2 s each)
-SERVER_TIME = 14     # seconds after which no further one is tried
-STUCK_AFTER = 120    # seconds without a new block after which blockstream.info is asked whether there is one
-RAW_WAIT = 0         # seconds to wait for mempool.space's own effective feerates on a fresh block before rebuilding
-                     # them from the raw block for the models (until 14 Dec 2026 the models sat out instead, after
-                     # waiting 45 s; their figures can take 25 minutes: docs/beat-mempool-core-log.md section 14).
-                     # None of the 12 waits on 14 Dec, 10 to 160 s, ended with them in, so no wait (section 15).
+JOHOE_AFTER = 4      # seconds after first seeing a block that johoe's feed is fetched: a row appears 2 to 3 s after its time
+QUOTE_AFTER = 10     # ... that the opponents' quotes and the queue are: about when the collector got to them on 14 and
+                     # 15 December, fetching one thing after the other. Core's public quote is cached for a minute, so
+                     # asking sooner would catch an old one more often (run log, section 24).
+CORE_BY = 30         # ... that we wait no longer for Core's, should its site be down
+REQUOTE_AFTER = 60   # ... that the duel opponents are asked again
+EVERYONE_EVERY = 35  # seconds between polls that go to all of mempool.space's servers; the others go to the best one
+LOOK_TIME = 14       # seconds to find a server with a complete, up-to-date queue
+REFRESH_EVERY = 120  # seconds between asking again for blocks mempool.space still serves with raw feerates
+SUMMARY_AFTER = 1800 # seconds after which such a block's summary (up to half a megabyte) is asked for again as well
 
 
 def log(msg: str) -> None:
     print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
-def store_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen: float | None) -> None:
-    stats = src.block_stats(block)
-    height, weight = block["height"], block["weight"]
+# --- blocks -------------------------------------------------------------------------------------------------------
+def on_record(con: sqlite3.Connection, up_to: int) -> set[str]:
+    """Hashes of the blocks we have up to height `up_to`, and of those that lost the race to one of them."""
+    return {r[0] for r in con.execute("select hash from blocks where height <= ? union select hash from stale_blocks", (up_to,))}
+
+
+def save_rebuilt(con: sqlite3.Connection, block: dict, fees: dict) -> None:
+    """Fee figures rebuilt from the raw block only ever feed the models (model_blocks). Scores keep waiting for
+    mempool.space's own."""
+    con.execute("insert or replace into rebuilt_fees values (?,?,?,?,?,?,?,?,?,?)",
+                (block["id"], block["height"], time.time(), fees["fee_min"], fees["fee_p10"], fees["fee_p25"], fees["fee_p50"],
+                 fees["fee_p75"], fees["fee_p90"], threshold(block["height"], block["weight"], block["tx_count"], fees["fee_p10"])))
+    con.commit()
+    log(f"  block {block['height']}: effective feerates rebuilt from the raw block, p10 {fees['fee_p10']:.3f}")
+
+
+def save_block(con: sqlite3.Connection, block: dict, fees: dict, first_seen: float | None) -> None:
+    height, weight, tx_count = block["height"], block["weight"], block["tx_count"]
     con.execute(
         "insert or replace into blocks values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (height, block["id"], block.get("previousblockhash"), block["timestamp"], first_seen,
-         block["tx_count"], weight, int(is_full(weight)),
-         stats["fee_min"], stats["fee_p10"], stats["fee_p25"], stats["fee_p50"], stats["fee_p75"], stats["fee_p90"],
-         threshold(height, weight, block["tx_count"], stats["fee_p10"]),
-         stats["fee_source"], str(block["extras"].get("feeRange"))),
+        (height, block["id"], block.get("previousblockhash"), block["timestamp"], first_seen, tx_count, weight, int(is_full(weight)),
+         fees["fee_min"], fees["fee_p10"], fees["fee_p25"], fees["fee_p50"], fees["fee_p75"], fees["fee_p90"],
+         threshold(height, weight, tx_count, fees["fee_p10"]), fees["fee_source"], str(fees["fee_range"])),
     )
     con.commit()
+    if "rebuilt" in fees:
+        save_rebuilt(con, block, fees["rebuilt"])
+    elif "rebuild_error" in fees:
+        log(f"  block {height}: could not rebuild effective feerates: {fees['rebuild_error']}")
 
 
-def refresh_recent(con: sqlite3.Connection, src: Sources, tip: int, lookback: int = 144) -> None:
-    """Ask again for blocks that only had raw feerates when first stored.
-
-    Effective figures usually appear within minutes of a block being mined.
-    Bids are untouched; scores waiting on the block are computed once it improves.
-    """
-    stale = con.execute("select height, hash, first_seen from blocks where height > ? and height <= ? and fee_source = 'summary-raw'",
-                        (tip - lookback, tip)).fetchall()
-    for r in stale:
-        store_block(con, src, src.block(r["hash"]), r["first_seen"])
-        now = con.execute("select fee_source from blocks where height = ?", (r["height"],)).fetchone()
-        if now is not None and now["fee_source"] != "summary-raw" and r["first_seen"]:
-            log(f"  block {r['height']}: effective feerates arrived within {time.time() - r['first_seen']:.0f}s ({now['fee_source']})")
+def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
+    """Record a block we did not see arrive. No first_seen, no bids."""
+    if con.execute("select 1 from blocks where height = ?", (height,)).fetchone() is None:
+        block = src.block(src.hash_at(height))
+        save_block(con, block, src.fees(block), None)
 
 
-def rebuild_recent(con: sqlite3.Connection, src: Sources, tip: int) -> None:
-    """Rebuild effective fee figures for recent blocks that mempool.space still serves raw.
+def raw_blocks(con: sqlite3.Connection, tip: int, lookback: int) -> list[dict]:
+    """Blocks on record for which mempool.space only had raw feerates, named as it names their facts."""
+    return [{"id": r["hash"], "height": r["height"], "previousblockhash": r["prev_hash"], "timestamp": r["timestamp"],
+             "tx_count": r["tx_count"], "weight": r["weight"], "first_seen": r["first_seen"]}
+            for r in con.execute("select * from blocks where height > ? and height <= ? and fee_source = 'summary-raw'", (tip - lookback, tip))]
 
-    They go to `rebuilt_fees` and only ever feed the models (model_blocks). Scores keep waiting
-    for mempool.space's own figures, which refresh_recent keeps asking for."""
-    rows = con.execute(
-        "select b.height, b.hash, b.weight, b.tx_count from blocks b left join rebuilt_fees r on r.hash = b.hash"
-        " where b.height > ? and b.height <= ? and b.fee_source = 'summary-raw' and b.tx_count > 1 and r.hash is null",
-        (tip - CONTEXT_BLOCKS, tip)).fetchall()
-    for r in rows:
+
+def better_fees(src: Sources, blocks: list[dict]) -> list[tuple[dict, dict]]:
+    """mempool.space's effective figures for raw_blocks, for those that have them by now: usually within half an hour."""
+    out = []
+    for b in blocks:
         try:
-            st = src.rebuilt_stats({"id": r["hash"]})
-        except Exception as e:  # the models then refuse the block, as they did before
-            log(f"  block {r['height']}: could not rebuild effective feerates: {e!r}")
-            continue
-        con.execute("insert or replace into rebuilt_fees values (?,?,?,?,?,?,?,?,?,?)",
-                    (r["hash"], r["height"], time.time(), st["fee_min"], st["fee_p10"], st["fee_p25"], st["fee_p50"],
-                     st["fee_p75"], st["fee_p90"], threshold(r["height"], r["weight"], r["tx_count"], st["fee_p10"])))
-        con.commit()
-        log(f"  block {r['height']}: effective feerates rebuilt from the raw block, p10 {st['fee_p10']:.3f}")
+            old = time.time() - (b["first_seen"] or b["timestamp"]) > SUMMARY_AFTER
+            fees = src.fees(b) if old else src.quick_fees(b)
+        except Exception:
+            continue                   # next time
+        if fees is not None and fees["fee_source"] != "summary-raw":
+            out.append((b, fees))
+    return out
+
+
+def save_better(con: sqlite3.Connection, found: list[tuple[dict, dict]]) -> None:
+    """Bids are untouched; scores waiting on these blocks are computed now."""
+    for b, fees in found:
+        if con.execute("select 1 from blocks where hash = ? and fee_source = 'summary-raw'", (b["id"],)).fetchone() is None:
+            continue                   # replaced in a reorganisation meanwhile
+        save_block(con, b, fees, b["first_seen"])
+        if b["first_seen"]:
+            log(f"  block {b['height']}: effective feerates arrived within {time.time() - b['first_seen']:.0f}s ({fees['fee_source']})")
+    score_matured(con)
 
 
 def model_blocks(con: sqlite3.Connection, height: int) -> list[dict]:
@@ -107,70 +134,72 @@ def model_blocks(con: sqlite3.Connection, height: int) -> list[dict]:
     return rows
 
 
-def fill_block(con: sqlite3.Connection, src: Sources, height: int) -> None:
-    """Record a block we did not see arrive. No first_seen, no bids."""
-    if con.execute("select 1 from blocks where height = ?", (height,)).fetchone() is None:
-        store_block(con, src, src.block(src.hash_at(height)), None)
-
-
-def look(src: Sources, height: int, johoe: str | None) -> tuple[str | None, str]:
-    """The projected blocks of the mempool.space server we talk to, and what is wrong with them: nothing (""), or it
-    has not processed block `height` yet, or it holds only part of the queue."""
-    try:
-        behind = src.processed_height(tries=1) < height
-        raw = src.mempool_blocks(tries=1)
-    except Exception as e:
-        return None, type(e.__cause__ or e).__name__
-    if behind:
-        return None, "behind"
-    return raw, "" if stage2.complete(raw, johoe) else f"{stage2.share(raw, johoe):.0%} of the queue"
-
-
-def projection(src: Sources, height: int, johoe: str | None) -> str | None:
-    """mempool.space's projected blocks, from a server that has processed block `height` and holds the whole queue.
-
-    Its servers do not always agree: some are a few seconds behind, and one that has just restarted holds only part
-    of the queue (run log, section 22). So the one we talk to is checked, and if it fails, the next ones. We stay with
-    the one that passes: the quotes fetched next come from it, so the opponents get a good server too. If none passes,
-    the most complete up-to-date answer is returned, which stage 2 refuses if it misses much of the queue, or None if
-    every server was behind."""
-    best, at, passed_over, started = None, src.server, [], time.time()
-    for i in range(SERVER_TRIES):
-        if i:
-            if time.time() - started > SERVER_TIME:
-                break
-            src.move_on()
-        raw, problem = look(src, height, johoe)
-        if not problem:
-            best, at = raw, src.server
-            break
-        passed_over.append(f"{src.server}: {problem}")
-        if raw is not None and (best is None or stage2.share(raw, johoe) > stage2.share(best, johoe)):
-            best, at = raw, src.server
-    src.server = at
-    if passed_over:
-        log(f"  mempool.space servers passed over in {time.time() - started:.0f}s: {', '.join(passed_over)}; now at {at}")
-    return best
-
-
-def stuck(src: Sources, height: int) -> bool:
-    """Whether blockstream.info knows a later block than `height` and our mempool.space server, 5 seconds on, still
-    does not: it has stopped following the chain, or we are cut off from it."""
-    try:
-        if src.esplora_height() <= height:
-            return False
-        time.sleep(5)
-        return src.block(src.tip_hash())["height"] <= height
-    except Exception:
-        return False
-
-
-def safe(fetch) -> str | None:
+# --- quotes and bids ----------------------------------------------------------------------------------------------
+def safe(fetch: Callable) -> Any:
     try:
         return fetch()
     except Exception as e:  # a failed feed is recorded as an error bid, never fatal
-        log(f"  feed failed: {e}")
+        log(f"  feed failed: {e or type(e).__name__}")
         return None
+
+
+def best_look(src: Sources, height: int, johoe: Callable[[], str | None]) -> dict:
+    """The queue and the fee quotes (sources.look) from the first mempool.space server that has worked block `height`
+    in and holds the whole queue, as `johoe`, the newest rows of johoe's feed, has it.
+
+    The servers do not always agree: some are a few seconds behind, and one that has just restarted holds only part
+    of the queue (run log, section 22). The opponents' quotes come from the same answer, so they get a good server
+    too. If none passes: the most complete one that is up to date, whose queue stage 2 refuses if it misses much, or
+    else one that is behind, for its quotes only."""
+    def judged(server: str) -> dict:
+        look = src.look(server, height) | {"at": time.time(), "share": None, "problem": ""}
+        if look["processed"] < height:
+            look |= {"mempool_blocks": None, "problem": "behind"}
+        elif not stage2.complete(look["mempool_blocks"], johoe()):
+            look["share"] = stage2.share(look["mempool_blocks"], johoe())
+            look["problem"] = f"{look['share']:.0%} of the queue"
+        src.rate(server, DOUBTFUL if look["problem"] else GOOD)
+        return look
+
+    seen: list[dict] = []
+    for _ in range(2):
+        for _, look in src.each(judged, patience=LOOK_TIME, first=3):
+            seen.append(look)
+            if not look["problem"]:
+                break
+        if seen:
+            break
+    if not seen:
+        log("  no mempool.space server answered: no queue and no quotes")
+        return {"server": None, "processed": height, "at": time.time(), "mempool": None, "mempool_blocks": None,
+                "mempool_precise": None, "mempool_recommended": None}
+    best = max(seen, key=lambda x: (not x["problem"], x["mempool_blocks"] is not None, x["share"] or 0))
+    if len(seen) > 1 or best["problem"]:
+        log(f"  mempool.space's servers: {', '.join(f'{x['server']} {x['problem'] or 'good'}' for x in seen)}; we use {best['server']}")
+    return best
+
+
+def make_bids(con: sqlite3.Connection, adapters: list, x: Inputs) -> None:
+    for a in adapters:
+        try:
+            feerate, raw = a.bid(x)
+            status = "on_time"
+        except Exception as e:
+            feerate, raw, status = None, repr(e), "error"
+        con.execute(
+            "insert or ignore into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
+            " values (?,?,?,?,?,?,?,?,?)",
+            (x.tip_height, x.tip_hash, a.contestant, a.version, a.horizon_k, feerate, time.time(), status, raw))
+    con.commit()
+
+
+def next_block_is_out(con: sqlite3.Connection, src: Sources, look: dict, height: int) -> bool:
+    """Whether the block after `height` arrived before the bids were in: then they may have seen information from
+    after their own block. While no server answers we cannot tell, so we keep asking."""
+    while not (tips := src.tips()):
+        log("  no answer from mempool.space; waiting to learn whether the next block has come")
+        time.sleep(5)
+    return look["processed"] > height or bool(tips - on_record(con, height))
 
 
 def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen: float) -> None:
@@ -186,69 +215,66 @@ def on_new_block(con: sqlite3.Connection, src: Sources, block: dict, first_seen:
         unscore_from(con, height - 1, MAX_HORIZON)
         fill_block(con, src, height - 1)
 
-    store_block(con, src, block, first_seen)
-    row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
-    # A fresh block's effective feerates can take a while to appear on mempool.space; the models need them.
-    # Everyone waits together (the quotes below are fetched after), and never past the next block.
-    # If they are still missing, the models get figures rebuilt from the raw block (rebuild_recent).
-    waited = 0.0
-    while row["fee_source"] == "summary-raw" and row["tx_count"] > 1 and waited < RAW_WAIT:
-        time.sleep(5 if waited < 45 else 15)   # gentler on mempool.space once the usual delay has passed
-        waited = time.time() - first_seen
-        if src.tip_hash() != block_hash:
-            break
-        store_block(con, src, src.block(block_hash), first_seen)
-        row = con.execute("select * from blocks where height = ?", (height,)).fetchone()
-    if waited:
-        log(f"  waited {waited:.0f}s for effective feerates: source now {row['fee_source']}")
-    refresh_recent(con, src, height - 1)   # earlier blocks still on raw feerates: ask again before the models read them
-    rebuild_recent(con, src, height)       # any still raw, the tip included: rebuild their figures for the models
+    # Side by side, so that on a bad line one slow feed does not hold up the others.
+    took: dict[str, float] = {}
+
+    def start(name: str, call: Callable, after: float = 0) -> Future:
+        def timed():
+            time.sleep(max(0, first_seen + after - time.time()))
+            try:
+                return call()
+            finally:
+                took[name] = time.time() - first_seen
+        return src.pool.submit(timed)
+
+    def johoe_feed() -> tuple[str, str]:
+        """The last two hours, and the newest three rows on their own."""
+        text = src.johoe_latest(rows=10_000)
+        return text, json.dumps(json.loads(text)[-3:])
+
+    fees = start("fees", lambda: src.fees(block, rebuild=True))
+    # Earlier blocks still on raw feerates whose rebuild failed at the time: the models refuse a window with such a block.
+    missing = [b for b in raw_blocks(con, height - 1, CONTEXT_BLOCKS - 1) if b["tx_count"] > 1 and con.execute(
+        "select 1 from rebuilt_fees where hash = ?", (b["id"],)).fetchone() is None]
+    again = [(b, start("rebuild", lambda b=b: src.rebuilt_fees(b["id"]))) for b in missing]
+    johoe = start("johoe", lambda: safe(johoe_feed) or (None, None), JOHOE_AFTER)
+    core = start("core", lambda: safe(lambda: src.core_estimates(height)), QUOTE_AFTER)
+    look = start("queue", lambda: best_look(src, height, lambda: johoe.result()[1]), QUOTE_AFTER).result()
+
+    save_block(con, block, fees.result(), first_seen)
+    for b, f in again:
+        if f.exception() is None:
+            save_rebuilt(con, b, f.result())
+        else:
+            log(f"  block {b['height']}: could not rebuild effective feerates: {f.exception()!r}")
     scored = score_matured(con)   # bids whose window ends with this block, so duel policies see them before bidding
 
-    johoe_2h = safe(lambda: src.johoe_latest(rows=10_000))
-    johoe_3 = None if johoe_2h is None else json.dumps(json.loads(johoe_2h)[-3:])
-    snapshot = {"mempool": safe(src.mempool), "mempool_blocks": projection(src, height, johoe_3), "johoe": johoe_3}
+    snapshot = {"mempool": look["mempool"], "mempool_blocks": look["mempool_blocks"], "johoe": johoe.result()[1]}
     con.execute("insert or replace into snapshots values (?,?,?,?,?,?)",
-                (height, block_hash, time.time(), snapshot["mempool"], snapshot["mempool_blocks"], snapshot["johoe"]))
-    quotes = {"mempool_precise": safe(src.fees_precise), "mempool_recommended": safe(src.fees_recommended),
-              "core": safe(src.core_estimates)}
-
+                (height, block_hash, look["at"], snapshot["mempool"], snapshot["mempool_blocks"], snapshot["johoe"]))
     recent = con.execute("select height, threshold from blocks where height <= ? order by height desc limit ?",
                          (height, CONTEXT_BLOCKS)).fetchall()
     contiguous = [r for i, r in enumerate(recent) if r["height"] == height - i]
-    inputs = Inputs(height, block_hash, [r["threshold"] for r in reversed(contiguous)], quotes, snapshot,
-                    blocks=model_blocks(con, height),
-                    johoe_2h=johoe_2h, first_seen=first_seen, con=con)
-
+    core_quote = safe(lambda: core.result(timeout=max(0, first_seen + CORE_BY - time.time())))
     adapters = current()
-    for a in adapters:
-        try:
-            feerate, raw = a.bid(inputs)
-            status = "on_time"
-        except Exception as e:
-            feerate, raw, status = None, repr(e), "error"
-        con.execute(
-            "insert or ignore into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
-            " values (?,?,?,?,?,?,?,?,?)",
-            (height, block_hash, a.contestant, a.version, a.horizon_k, feerate, time.time(), status, raw))
-    con.commit()
+    make_bids(con, adapters, Inputs(
+        height, block_hash, [r["threshold"] for r in reversed(contiguous)],
+        {"mempool_precise": look["mempool_precise"], "mempool_recommended": look["mempool_recommended"], "core": core_quote},
+        snapshot, blocks=model_blocks(con, height), johoe_2h=johoe.result()[0], first_seen=first_seen, con=con))
+    bid_delay = time.time() - first_seen
 
-    # If the next block arrived while these bids were being made, they may have
-    # seen information from after their own block. Mark them late.
-    if src.tip_hash() not in (block_hash, block.get("previousblockhash")):     # the latter: a server that is behind
+    if next_block_is_out(con, src, look, height):
         con.execute("update bids set status = 'late' where tip_hash = ? and status = 'on_time'", (block_hash,))
         con.commit()
         log("  next block arrived during bidding; bids marked late")
 
-    bid_delay = time.time() - first_seen
-    refresh_recent(con, src, height)
-    scored += score_matured(con)
-    rebuilt = con.execute("select fee_p10 from rebuilt_fees where hash = ?", (block_hash,)).fetchone() \
-        if row["fee_source"] == "summary-raw" else None
+    row = con.execute("select b.*, r.fee_p10 as rebuilt from blocks b left join rebuilt_fees r on r.hash = b.hash"
+                      " where b.height = ?", (height,)).fetchone()
     log(f"block {height}: threshold {row['threshold']:.3f} sat/vB "
         f"({'full' if row['is_full'] else 'not full'}, p10 {row['fee_p10']:.3f}, source {row['fee_source']}"
-        f"{f', rebuilt p10 {rebuilt[0]:.3f} for the models' if rebuilt else ''}), "
-        f"{len(adapters)} bids logged {bid_delay:.1f}s after first seen, {scored} bids scored")
+        f"{f', rebuilt p10 {row['rebuilt']:.3f} for the models' if row['rebuilt'] is not None else ''}), "
+        f"{len(adapters)} bids logged {bid_delay:.1f}s after first seen "
+        f"({', '.join(f'{k} {v:.1f}' for k, v in list(took.items()))}), {scored} bids scored")
 
 
 def requote(con: sqlite3.Connection, src: Sources, height: int, block_hash: str) -> None:
@@ -256,27 +282,18 @@ def requote(con: sqlite3.Connection, src: Sources, height: int, block_hash: str)
 
     Stored as bids of their own ("...@60s") with the time they were made. If the next block turns up
     while asking, they are marked late and never scored, like any other late bid."""
-    quotes = {"mempool_precise": safe(src.fees_precise), "mempool_recommended": safe(src.fees_recommended),
-              "core": safe(src.core_estimates)}
-    x = Inputs(height, block_hash, [], quotes, {})
-    now = time.time()
-    for a in REQUOTES:
-        try:
-            feerate, raw = a.bid(x)
-            status = "on_time"
-        except Exception as e:
-            feerate, raw, status = None, repr(e), "error"
-        con.execute(
-            "insert or ignore into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
-            " values (?,?,?,?,?,?,?,?,?)",
-            (height, block_hash, a.contestant, a.version, a.horizon_k, feerate, now, status, raw))
-    con.commit()
-    if src.tip_hash() != block_hash:
+    johoe = con.execute("select johoe from snapshots where tip_height = ?", (height,)).fetchone()["johoe"]
+    core = src.pool.submit(safe, lambda: src.core_estimates(height))
+    look = best_look(src, height, lambda: johoe)
+    make_bids(con, REQUOTES, Inputs(height, block_hash, [], {"mempool_precise": look["mempool_precise"],
+                                                             "mempool_recommended": look["mempool_recommended"], "core": core.result()}, {}))
+    if next_block_is_out(con, src, look, height):
         con.execute("update bids set status = 'late' where tip_hash = ? and contestant like '%@60s' and status = 'on_time'",
                     (block_hash,))
         con.commit()
 
 
+# --- the loop -----------------------------------------------------------------------------------------------------
 def record_interrupted(con: sqlite3.Connection) -> None:
     """A block seen live but left without bids means the collector stopped mid-block. Record it as a gap."""
     rows = con.execute("""
@@ -291,59 +308,65 @@ def record_interrupted(con: sqlite3.Connection) -> None:
     con.commit()
 
 
+def catch_up(con: sqlite3.Connection, src: Sources) -> int:
+    """Fill in the blocks that came while the collector was down. Returns the newest height."""
+    record_interrupted(con)
+    last = con.execute("select max(height) as height from blocks").fetchone()["height"]
+    tips = [src.block(h) for h in src.tips()]
+    if not tips:
+        raise NoAnswer("no mempool.space server answers")     # live/keepalive.sh starts us again
+    tip = max(b["height"] for b in tips)
+    if last is not None and tip > last:
+        con.execute("insert into gaps values (?,?,?)", (time.time(), last, tip))
+        con.commit()
+        log(f"collector was down for blocks {last + 1}-{tip}; recorded as a gap")
+        for h in range(last + 1, min(last + MAX_HORIZON, tip) + 1):
+            fill_block(con, src, h)   # lets bids made before the outage be scored
+    for h in range(tip - CONTEXT_BLOCKS + 1, tip + 1):
+        fill_block(con, src, h)
+    score_matured(con)
+    return max(tip, last or 0)
+
+
 def run(poll: float, max_blocks: int | None) -> None:
     con, src = connect(), Sources()
     rebuild(con)   # thresholds and scores always follow the current rule
-    record_interrupted(con)
-    last = con.execute("select height, hash from blocks order by height desc limit 1").fetchone()
-    tip = src.block(src.tip_hash())
-    for _ in src.servers:
-        if last is None or tip["height"] >= last["height"]:
-            break
-        src.move_on()     # this server is behind the blocks we already have
-        tip = src.block(src.tip_hash())
-
-    if last is not None and tip["height"] > last["height"]:
-        con.execute("insert into gaps values (?,?,?)", (time.time(), last["height"], tip["height"]))
-        con.commit()
-        log(f"collector was down for blocks {last['height'] + 1}-{tip['height']}; recorded as a gap")
-        for h in range(last["height"] + 1, min(last["height"] + MAX_HORIZON, tip["height"]) + 1):
-            fill_block(con, src, h)   # lets bids made before the outage be scored
-    for h in range(tip["height"] - CONTEXT_BLOCKS + 1, tip["height"] + 1):
-        fill_block(con, src, h)
-    score_matured(con)
-    last_hash, last_height = tip["id"], tip["height"]
+    last_height = catch_up(con, src)
     log(f"watching from block {last_height}; first bids come with the next block")
 
-    seen_blocks = 0
+    seen_blocks, asked_everyone, refresh_due = 0, 0.0, 0.0
     requote_due: tuple[float, int, str] | None = None
-    asked_others = time.time()
+    better: Future | None = None
     while max_blocks is None or seen_blocks < max_blocks:
         time.sleep(poll)
         try:
-            tip_hash = src.tip_hash()
-            if tip_hash == last_hash:
+            everyone = time.time() - asked_everyone > EVERYONE_EVERY
+            if everyone:
+                asked_everyone = time.time()
+            tip_hash = src.new_tip(on_record(con, last_height), everyone)
+            if better is not None and better.done():
+                found, better = better.result(), None
+                save_better(con, found)
+            if tip_hash is None:
                 if requote_due is not None and time.time() >= requote_due[0]:
                     _, h, bh = requote_due
                     requote_due = None
                     requote(con, src, h, bh)
-                elif time.time() - asked_others > STUCK_AFTER:
-                    if stuck(src, last_height):
-                        log(f"  mempool.space's server {src.server} has missed a block; moving on")
-                        src.move_on()
-                    else:
-                        asked_others = time.time()
+                elif better is None and time.time() >= refresh_due:
+                    refresh_due = time.time() + REFRESH_EVERY
+                    better = src.pool.submit(better_fees, src, raw_blocks(con, last_height, 144))
                 continue
             first_seen = time.time()
             block = src.block(tip_hash)
-            if block["height"] < last_height:     # we have moved on to a server that is behind
-                src.move_on()
+            if block["height"] <= last_height:     # a block that lost the race to one we have, or one from a server far behind
+                con.execute("insert into stale_blocks values (?,?,?)", (block["height"], tip_hash, time.time()))
+                con.commit()
                 continue
-            requote_due, asked_others = None, first_seen
+            requote_due = None
             for h in range(last_height + 1, block["height"]):   # more than one block since the last poll
                 fill_block(con, src, h)
             on_new_block(con, src, block, first_seen)
-            last_hash, last_height = block["id"], block["height"]
+            last_height = block["height"]
             requote_due = (first_seen + REQUOTE_AFTER, block["height"], block["id"])
             seen_blocks += 1
         except NoAnswer as e:

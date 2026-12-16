@@ -42,6 +42,11 @@ def main() -> None:
         rebuilt = 0
     print(f"last 24 h: {blocks[0]} blocks seen, {blocks[1] or 0} still on raw feerates; "
           f"{rebuilt} rebuilt from the raw block for the models")
+    took = sorted(r[0] for r in con.execute("""select max(i.bid_at) - b.first_seen from blocks b join bids i on i.tip_hash = b.hash
+                                               where b.first_seen > ? and i.contestant not like '%@60s' group by b.hash""", (day,)))
+    if took:
+        print(f"last 24 h: bids were in {took[len(took) // 2]:.0f} s after the block (median), {took[int(0.9 * len(took))]:.0f} s (90%), "
+              f"{took[-1]:.0f} s (slowest)")
     rows = con.execute("""select contestant, count(*), sum(status = 'error'), sum(status = 'late'),
                                  sum(raw_response like '%fallback%')
                           from bids where bid_at > ? and contestant like '%/%' and contestant not like '%@60s'
