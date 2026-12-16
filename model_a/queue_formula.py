@@ -14,9 +14,12 @@ The chance is taken over the waits and over what the log cannot tell: the queue 
 (other miners see other mempools) and the next minutes' arrivals by about R_ERR. The four constants were
 read off two months of history, where they barely matter.
 
-`mix` averages this with the trained model's curve. Between johoe's bucket edges the formula is
-interpolated in log g; below SPLIT, where one bucket (0.1-0.2) holds the whole cheap camp and the log has
-no detail, the model keeps its own shape, scaled to meet the average at SPLIT.
+`mix` averages this with the trained model's curve. At a bucket's lower edge the formula gives the chance
+that a block's cheapest seat is below that edge. Inside the bucket the chance rises to the next edge's either
+evenly in log g, or along `bucket_shares`: where blocks whose cheapest seat fell in that bucket really had it.
+Half of those between 1.0 and 1.2 sat/vB sit at exactly 1.0, and a bid that ties with the cheapest seat is on
+time (section 25). Below SPLIT, where one bucket (0.1-0.2) holds the whole cheap camp and the log has no
+detail, the model keeps its own shape, scaled to meet the average at SPLIT.
 """
 
 from __future__ import annotations
@@ -76,19 +79,38 @@ def chance(q: np.ndarray, r: np.ndarray, k: int) -> np.ndarray:
     return out
 
 
-def curve(lv: np.ndarray, grid: np.ndarray, k: int) -> np.ndarray:
-    """The formula's chance for every row of levels (rows, 2, edges) and every bid: (rows, grid), rising in the bid."""
+def _bucket(grid: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """For every bid: its bucket, and how far up it the bid is, evenly in log g."""
+    lg = np.log(grid)
+    j = np.clip(np.searchsorted(LOG_EDGES, lg + 1e-9, side="right") - 1, 0, len(EDGES) - 2)
+    return j, np.clip((lg - LOG_EDGES[j]) / (LOG_EDGES[j + 1] - LOG_EDGES[j]), 0, 1)
+
+
+def bucket_shares(thr: np.ndarray, grid: np.ndarray) -> np.ndarray:
+    """For every bid, the share of its bucket's cheapest seats (those in `thr`) at or below it. Three more seats spread
+    evenly over the bucket keep the share sensible where few blocks landed."""
+    j, even = _bucket(grid)
+    seats = np.sort(thr[np.isfinite(thr)])
+    below = lambda x: np.searchsorted(seats, x)
+    start, end = below(EDGES[j] - 1e-9), below(EDGES[j + 1] - 1e-9)
+    upto = np.clip(np.searchsorted(seats, grid + 1e-9, side="right"), start, end)
+    return (upto - start + 3 * even) / (end - start + 3)
+
+
+def curve(lv: np.ndarray, grid: np.ndarray, k: int, shares: np.ndarray | None = None) -> np.ndarray:
+    """The formula's chance for every row of levels (rows, 2, edges) and every bid: (rows, grid), rising in the bid.
+    shares (see `bucket_shares`): how the chance rises inside a bucket; evenly in log g without them."""
     n, _, e = lv.shape
     at_edge = np.maximum.accumulate(chance(lv[:, 0].ravel(), lv[:, 1].ravel(), k).reshape(n, e), axis=1)
-    lg = np.log(grid)
-    j = np.clip(np.searchsorted(LOG_EDGES, lg + 1e-9, side="right") - 1, 0, e - 2)
-    a = np.clip((lg - LOG_EDGES[j]) / (LOG_EDGES[j + 1] - LOG_EDGES[j]), 0, 1)
+    j, even = _bucket(grid)
+    a = even if shares is None else shares
     return at_edge[:, j] * (1 - a) + at_edge[:, j + 1] * a
 
 
-def mix(F: np.ndarray, lv: np.ndarray, grid: np.ndarray, k: int, weight: float = WEIGHT) -> np.ndarray:
+def mix(F: np.ndarray, lv: np.ndarray, grid: np.ndarray, k: int, weight: float = WEIGHT,
+        shares: np.ndarray | None = None) -> np.ndarray:
     """The trained model's curves F (rows, grid) averaged with the formula's (module docstring)."""
-    M = (1 - weight) * F + weight * curve(lv, grid, k)
+    M = (1 - weight) * F + weight * curve(lv, grid, k, shares)
     j = int(np.searchsorted(grid, SPLIT))
     M[:, :j] = F[:, :j] * (M[:, j] / np.clip(F[:, j], 1e-3, None))[:, None]
     return np.maximum.accumulate(np.clip(M, 0, 1), axis=1)

@@ -73,6 +73,31 @@ def test_mix_averages_above_the_split_and_keeps_the_models_shape_below():
     assert np.allclose(qf.mix(F, lv, grid, 1, 0.0)[0], F[0])
 
 
+def test_bucket_shares_follow_where_cheapest_seats_fell():
+    grid = WALL_GRID
+    at = lambda g: int(np.argmin(np.abs(grid - g)))
+    thr = np.array([1.0, 1.0, 1.0, 1.005, 1.1, 1.5, math.nan])
+    s = qf.bucket_shares(thr, grid)
+    assert math.isclose(s[at(1.0)], 3 / 8)                                    # 5 seats in the bucket from 1.0 to 1.2, and 3 spread evenly
+    assert 4 / 8 < s[at(1.005)] < 4.2 / 8 and s[at(1.1613)] > 7 / 8
+    inside = lambda lo, hi: s[(grid >= lo - 1e-9) & (grid < hi - 1e-9)]
+    assert all((np.diff(inside(a, b)) >= 0).all() for a, b in zip(qf.EDGES, qf.EDGES[1:]))
+    assert np.allclose(inside(0.5, 0.6), np.log(grid[(grid >= 0.5) & (grid < 0.6)] / 0.5) / math.log(0.6 / 0.5))   # nothing fell here
+
+
+def test_with_bucket_shares_the_chance_jumps_where_the_seats_are():
+    grid = WALL_GRID
+    lv = np.zeros((1, 2, len(qf.EDGES)))
+    lv[0, 0] = np.where(qf.EDGES <= 1.0, 1.5, 0.2)                            # over a block waits between 1.0 and 1.2
+    lv[0, 1] = 0.01
+    even, real = (qf.curve(lv, grid, 1, s)[0] for s in (None, qf.bucket_shares(np.array([1.0] * 30 + [1.1] * 10), grid)))
+    j = int(np.searchsorted(grid, 1.0))
+    below, top = even[j - 1], even[int(np.searchsorted(grid, 1.2))]
+    assert math.isclose(even[j], below, abs_tol=1e-9) and top - below > 0.5   # evenly: at 1.0 no better than just below it
+    assert math.isclose(real[j], below + (top - below) * 30 / 43, abs_tol=1e-6)
+    assert (np.diff(real) >= -1e-12).all() and np.allclose(real[grid >= 1.2], even[grid >= 1.2]) and np.allclose(real[:j], even[:j])
+
+
 def proj(p10, med=0.2):
     return {**{f"p10_{i}": p10 for i in (1, 2, 3)}, **{f"med_{i}": med for i in (1, 2, 3)}, "n_blocks": 8}
 

@@ -70,8 +70,10 @@ RECIPES: dict[str, dict] = {
     "r14wc_hl8": {**_BASE, "grid": "wall", "wall_per_row": 4, "cheap_per_row": 4, "half_life": 8.0},
 }
 # The same trained models, their curves averaged with the queue formula's (model_a/queue_formula.py): no
-# models of their own, only a base recipe and the formula's weight.
-MIXED: dict[str, dict] = {"r14w_hl8_q": {"base": "r14w_hl8", "weight": queue_formula.WEIGHT}}
+# models of their own, only a base recipe and the formula's weight. "share_days": inside johoe's buckets the
+# formula follows where cheapest seats fell in the last so many days before the walk starts (its bucket_shares).
+MIXED: dict[str, dict] = {"r14w_hl8_q": {"base": "r14w_hl8", "weight": queue_formula.WEIGHT},
+                          "r14w_hl8_b": {"base": "r14w_hl8", "weight": queue_formula.WEIGHT, "share_days": 50}}
 
 
 def grid_of(recipe: dict) -> np.ndarray:
@@ -144,12 +146,18 @@ def walk(k: int, recipe: str = "r14", start: str = "2026-10-18", end: int | None
          df: pd.DataFrame | None = None, cache: bool = True) -> dict:
     """Bid every 2026 row from `start` to `end` with a model retrained at the start of each UTC day.
 
-    Returns {"height", "timestamp", "thr" (label), "label_ts", "grid", "F"} as arrays, cached on disk."""
+    Returns {"height", "timestamp", "thr" (label), "label_ts", "grid", "F"} as arrays, cached on disk; and the
+    "shares" of a mixed recipe that uses them."""
     if recipe in MIXED:
         m = MIXED[recipe]
         w = walk(k, m["base"], start, end, seeds, df, cache)
-        F = queue_formula.mix(w["F"].astype(float), queue_levels(w["height"]), w["grid"], k, m["weight"])
-        return {**w, "F": F.astype(np.float32)}
+        shares = None
+        if "share_days" in m:
+            rows = known_before(load_wide(unseal=True) if df is None else df, utc(start), k)
+            rows = rows[(rows.era == "2026") & (rows.timestamp >= utc(start) - m["share_days"] * DAY)]
+            shares = queue_formula.bucket_shares(rows[f"thr_next{k}"].to_numpy(), w["grid"])
+        F = queue_formula.mix(w["F"].astype(float), queue_levels(w["height"]), w["grid"], k, m["weight"], shares)
+        return {**w, "F": F.astype(np.float32), **({} if shares is None else {"shares": shares})}
     df = load_wide(unseal=True) if df is None else df
     rec = RECIPES[recipe]
     df = df[df.era == rec["era"]] if rec.get("era") else df

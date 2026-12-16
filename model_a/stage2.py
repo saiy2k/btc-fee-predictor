@@ -168,6 +168,7 @@ class Saved:
         self.coef = np.array(d["coef"])
         self.intercept = float(d["intercept"])
         self.landings = d.get("landings")     # only in the files of teams that average in the landing curve
+        self.shares = np.array(d["shares"]) if "shares" in d else None      # queue_formula.bucket_shares of its stage 1
         self.info = d
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:

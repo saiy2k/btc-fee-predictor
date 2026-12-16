@@ -41,5 +41,20 @@ def test_an_average_contestant_bids_with_the_mean_of_its_sets_of_steps(monkeypat
     curves = {"": np.array([0.0, 0.6, 0.9]), "q": np.array([0.2, 0.8, 1.0])}
     monkeypatch.setattr(contestants, "sharpen", lambda F, grid, k, x, kind="": (curves[kind], f"s2{kind}"))
     monkeypatch.setattr(contestants, "model_inputs", lambda x: {"_queue": np.zeros((2, 28))})
+    monkeypatch.setattr(contestants, "stage2_model", lambda k, kind: SimpleNamespace(shares=None))
     out, log = contestants.sharpened({"average": [{"stage2": True}, {"formula": 0.6, "stage2": "q"}]}, F, grid, 1, None)
     assert np.allclose(out, [0.1, 0.7, 0.95]) and log == {"stage2_version": ["s2", "s2q"]}
+
+
+def test_the_formula_takes_its_bucket_shares_from_the_stage_2_fitted_with_them(monkeypatch):
+    from model_a import queue_formula as qf
+    grid, lv = np.array([0.15, 0.2, 0.9, 1.0, 1.1, 1.2, 2.0]), np.zeros((2, len(qf.EDGES)))
+    lv[0], lv[1] = np.linspace(1.5, 0, len(qf.EDGES)), 0.01
+    F, shares = np.linspace(0.2, 0.9, 7), qf.bucket_shares(np.array([1.0, 1.0, 1.1]), grid)
+    monkeypatch.setattr(contestants, "model_inputs", lambda x: {"_queue": lv})
+    monkeypatch.setattr(contestants, "sharpen", lambda F, grid, k, x, kind="": (F, kind))
+    monkeypatch.setattr(contestants, "stage2_model", lambda k, kind: SimpleNamespace(shares={"q": None, "b": shares}[kind]))
+    for kind, s in (("q", None), ("b", shares)):
+        out, _ = contestants.sharpened({"formula": 0.6, "stage2": kind}, F, grid, 2, None)
+        assert np.allclose(out, qf.mix(F[None], lv[None], grid, 2, 0.6, s)[0])
+    assert not np.allclose(qf.mix(F[None], lv[None], grid, 2, 0.6, shares), qf.mix(F[None], lv[None], grid, 2, 0.6))

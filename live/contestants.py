@@ -8,7 +8,8 @@ A model answers, for every bid g on its grid, "what is the chance F(g) that g is
 blocks?". Two optional steps sharpen that curve: "formula": w averages it with the queue formula's
 (model_a/queue_formula.py, weight w), and "stage2" corrects it with mempool.space's projected blocks
 (true: models/stage2_h{k}.json, fitted on the model alone; "q": models/stage2q_h{k}.json, fitted on the
-model mixed with the formula). "average": [{...}, {...}] averages the curves of several such sets of steps.
+model mixed with the formula; "b": stage2b_h{k}.json, the same with the bucket shares the file carries).
+"average": [{...}, {...}] averages the curves of several such sets of steps.
 A contestant turns the curve into one bid with a policy:
 
 * "lam": bid the grid point that minimises g - lam x F(g). lam, the price put on being on time
@@ -276,13 +277,15 @@ def sharpened(steps: dict, F: np.ndarray, grid: np.ndarray, k: int, x) -> tuple[
         parts = [sharpened(part, F, grid, k, x) for part in steps["average"]]
         raw["stage2_version"] = [log.get("stage2_version") for _, log in parts]
         return np.mean([curve for curve, _ in parts], axis=0), raw
+    kind = "" if steps.get("stage2") is True else steps.get("stage2")
     if steps.get("formula"):
         from model_a import queue_formula
-        F = queue_formula.mix(F[None], model_inputs(x)["_queue"][None], grid, k, float(steps["formula"]))[0]
+        shares = None if kind is None else stage2_model(k, kind).shares
+        F = queue_formula.mix(F[None], model_inputs(x)["_queue"][None], grid, k, float(steps["formula"]), shares)[0]
         raw["formula"] = steps["formula"]
-    if steps.get("stage2"):
+    if kind is not None:
         raw["F1"] = [round(float(v), 4) for v in F]
-        F, raw["stage2_version"] = sharpen(F, grid, k, x, "" if steps["stage2"] is True else steps["stage2"])
+        F, raw["stage2_version"] = sharpen(F, grid, k, x, kind)
     return F, raw
 
 

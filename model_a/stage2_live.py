@@ -1,9 +1,10 @@
 """Fit stage 2 (model_a/stage2.py) on every live-board tip so far, for the live contestants.
 
-    uv run python -m model_a.stage2_live            # writes models/stage2_h{1,2,3}.json and stage2q_h{1,2,3}.json
+    uv run python -m model_a.stage2_live       # writes models/stage2_h{1,2,3}.json, stage2q_h{...}.json and stage2b_h{...}.json
 
-stage2_h{k}.json corrects the trained model's own chances. stage2q_h{k}.json corrects the model mixed with
-the queue formula (recipe MIXED_RECIPE) and also remembers how cheap blocks landed around the projected seat.
+stage2_h{k}.json corrects the trained model's own chances. stage2q_h{k}.json and stage2b_h{k}.json correct the
+model mixed with the queue formula and also remember how cheap blocks landed around the projected seat; "b" uses the
+formula with bucket shares, which its file carries too, so that live bids are made with the ones it was fitted on.
 
 Stage 1's chances at past tips come from model_a.duel.walk: each day bid by a model trained only on
 what was known before that day, as the live stage 1 would have bid. Labels are the live board's own
@@ -20,11 +21,11 @@ import numpy as np
 
 from experiments.opponents import DB, load
 from model_a import stage2
-from model_a.duel import walk
+from model_a.duel import MIXED, walk
 from model_a.duel_live import LIVE_RECIPES
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
-MIXED_RECIPE = "r14w_hl8_q"
+MIXED_RECIPES = {"q": "r14w_hl8_q", "b": "r14w_hl8_b"}
 START = "2026-12-08"      # the live board recorded mempool.space's projected blocks from 8 December
 
 
@@ -50,20 +51,22 @@ def training_pairs(k: int, recipe: str, db: Path = DB):
         if (d := stage2.landing(thr, p, k)) is not None:
             landings.append(round(d, 6))
         tips += 1
-    return np.vstack(Xs), np.concatenate(ys), tips, landings
+    extra = {"landings": landings} if recipe in MIXED else {}
+    if "shares" in w:
+        extra["shares"] = [round(float(v), 6) for v in w["shares"]]
+    return np.vstack(Xs), np.concatenate(ys), tips, extra
 
 
 def main() -> None:
-    jobs = [("stage2", "s2", k, recipe) for k, recipe in sorted(LIVE_RECIPES.items())]
-    jobs += [("stage2q", "s2q", k, MIXED_RECIPE) for k in sorted(LIVE_RECIPES)]
-    for name, short, k, recipe in jobs:
+    jobs = [("", k, recipe) for k, recipe in sorted(LIVE_RECIPES.items())]
+    jobs += [(kind, k, recipe) for kind, recipe in MIXED_RECIPES.items() for k in sorted(LIVE_RECIPES)]
+    for kind, k, recipe in jobs:
         t0 = time.time()
-        X, y, tips, landings = training_pairs(k, recipe)
+        X, y, tips, extra = training_pairs(k, recipe)
         model = stage2.fit(X, y)
-        extra = {"landings": landings} if name == "stage2q" else {}
-        stage2.save(model, MODELS / f"{name}_h{k}.json", k=k, stage1_recipe=recipe, tips=tips, pairs=len(y), **extra,
-                    version=f"{short}-h{k}-{time.strftime('%Y%m%d%H%M', time.gmtime())}")
-        print(f"k={k}: {name} on {tips} tips ({len(y)} pairs), {time.time() - t0:.0f}s", flush=True)
+        stage2.save(model, MODELS / f"stage2{kind}_h{k}.json", k=k, stage1_recipe=recipe, tips=tips, pairs=len(y), **extra,
+                    version=f"s2{kind}-h{k}-{time.strftime('%Y%m%d%H%M', time.gmtime())}")
+        print(f"k={k}: stage2{kind} on {tips} tips ({len(y)} pairs), {time.time() - t0:.0f}s", flush=True)
 
 
 if __name__ == "__main__":
