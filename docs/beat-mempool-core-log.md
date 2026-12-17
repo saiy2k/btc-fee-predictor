@@ -16,9 +16,9 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 16 December 18:35 UTC, not frozen yet):** the first five teams win all five duels: `duel/…` (about 323 blocks) 11 to 37% cheaper, `duel2/…` (321) 12 to 36%, `duel3/…` (171) 1 to 32%, `duel4/…` (168) 10 to 19%, `duel5/…` (118) 12 to 22%. On time they are 1 to 10 blocks ahead. `duel6/…` has only 59 blocks, all from a hard stretch: ahead on time in all five, but dearer in three (section 29). The frozen race decides.
+- **Live so far (14 December 07:20 to 17 December 00:36 UTC, not frozen yet):** all six teams win all five duels. `duel/…` (about 365 blocks) is 11 to 43% cheaper, `duel2/…` (363) 13 to 42%, `duel3/…` (213) 13 to 30%, `duel4/…` (210) 13 to 29%, `duel5/…` (160) 13 to 36%, `duel6/…` (100) 6 to 29%. On time they are 0 to 15 blocks ahead. The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
-- **Still to decide (17 December):** which team races in the frozen days, on every live block by then (`experiments/pick_team.py`). `duel6/…` leads so far (section 28).
+- **Still to decide (17 December):** which team races in the frozen days. `duel6/…` led both comparisons so far (sections 28 and 30). One last look follows shortly before the freeze.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -727,3 +727,40 @@ This is a better test than the races of section 28. Those are strung together fr
 The race lost to `halfHourFee` was the one with the fee surge: two blocks behind, 13% cheaper. After a surge fees fall, the opponent is on time on nearly every block, and there is nothing left to catch up on.
 
 **So nothing changes.** Weekends are no special risk, and the plan holds up in the real order.
+
+### 30. The last comparison but one, and a line that drops (17 December, 01:30 UTC)
+
+**Live, all six teams now win all five duels.** `duel6/…` has caught up: after about 100 blocks it is 6% cheaper than `fastestFee` (8% in whole numbers), 21% and 29% cheaper than Core target 2 and 3, and 10% cheaper than `halfHourFee`. On time it is 3, 0, 5, 2 and 8 blocks ahead.
+
+**Simulated three-day races** on the 546 live tips so far, 300 per cell, share won. The plain, the busy and the "busy after calm" markets are not shown: there the three teams won 99.3 to 100%.
+
+| Duel | Market | `duel4/…` | `duel5/…` | `duel6/…` |
+|---|---|---|---|---|
+| `fastestFee` | calm / calm after busy | 99.3% / 94.0% | 100% / 99.3% | 100% / 98.7% |
+| `fastestFee` whole numbers | calm / calm after busy | 99.3% / 92.0% | 99.7% / 96.0% | 100% / 96.3% |
+| Core target 2 | calm / calm after busy | 98.0% / 89.7% | 99.7% / 94.0% | 100% / 98.0% |
+| Core target 3 | calm / calm after busy | 100% / 99.0% | 100% / 100% | 100% / 100% |
+| `halfHourFee` | calm / calm after busy | 100% / 100% | 100% / 100% | 100% / 100% |
+
+`duel6/…` is best or within a point of the best everywhere, as in section 28, and stays the likely finalist.
+
+**The same blocks in their real order,** from seven different starts to now: `duel4/…`, `duel5/…` and `duel6/…` won all five duels from the first six (120 to 488 blocks). From the last one, 77 blocks ago, `duel5/…` won all five, and the other two lost one next-block duel by a single block.
+
+**Are the chances honest?** On the blocks `duel6/…` has bid on, as claimed at bid time and as it came out:
+
+| Duel | Blocks | Ours: claimed, came | Theirs: claimed, came |
+|---|---|---|---|
+| `fastestFee` | 107 | 87.4, 85 | 82.6, 82 |
+| `fastestFee` whole numbers | 107 | 88.4, 86 | 84.9, 86 |
+| Core target 2 | 106 | 99.0, 98 | 95.8, 93 |
+| Core target 3 | 105 | 101.2, 97 | 98.3, 95 |
+| `halfHourFee` | 105 | 95.6, 95 | 86.2, 87 |
+
+All within what luck explains. The same holds for `duel4/…` and `duel5/…`.
+
+**Tried: another average, and no seventh team.** `duel6/…` averages two sets of chances, so the queue formula makes up 30% of it. I tried an even average of all three sets (40%) and the two formula-based ones alone (60%):
+
+- *The chances get a little better.* On two months of history the log loss is 1 to 3% lower, and lower on 77 to 93% of the days, mostly in calm markets. On the live blocks, with stage 2, they are about level when calm and up to 3% better when busy.
+- *The races do not.* In history I ran 93 or 94 three-day races against each of nine opponents. Every average won as many as `duel6/…`'s, give or take two. In the live simulation `duel6/…` is still best where it is tightest, Core target 2 in a calm race after a busy stretch: 98.0%, against 96.3% and 92.3%.
+
+**The Mac's line drops now and then.** On 16 December all feeds went silent from 20:12 to 20:19 UTC, and again for two minutes from 23:03. A small tester caught the second one: nothing on the Mac had a connection, so it was the line, not mempool.space. No block came in those minutes, and the collector carried on by itself. A block that falls into such a gap is lost for both sides.
