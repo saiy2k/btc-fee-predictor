@@ -1,0 +1,219 @@
+{
+ "frozen_at": "2026-12-17T11:07:21+00:00",
+ "commit": "5f5d1738369069ff8231a3b852de7bbc85480e95",
+ "race": {
+  "start": "2026-12-18T07:00",
+  "end": "2026-12-21T07:00",
+  "start_epoch": 1797577200,
+  "end_epoch": 1797836400
+ },
+ "team": "duel6",
+ "live_recipes": {
+  "1": "r14w_hl8",
+  "2": "r14w_hl8",
+  "3": "r14w_hl8"
+ },
+ "contestants": [
+  {
+   "name": "final/h1-vs-fastestFee",
+   "model": "cdf_h1",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "final",
+   "policy": {
+    "type": "race",
+    "opponent": "mempool.space/fastestFee",
+    "start": 1797577200,
+    "end": 1797836400,
+    "lookback": [
+     "duel6/h1-vs-fastestFee",
+     "duel5/h1-vs-fastestFee",
+     "duel4/h1-vs-fastestFee",
+     "duel3/h1-vs-fastestFee",
+     "duel2/h1-vs-fastestFee"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ]
+   }
+  },
+  {
+   "name": "final/h1-vs-fastestFee-integer",
+   "model": "cdf_h1",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "final",
+   "policy": {
+    "type": "race",
+    "opponent": "mempool.space/fastestFee-integer",
+    "start": 1797577200,
+    "end": 1797836400,
+    "lookback": [
+     "duel6/h1-vs-fastestFee-integer",
+     "duel5/h1-vs-fastestFee-integer",
+     "duel4/h1-vs-fastestFee-integer",
+     "duel3/h1-vs-fastestFee-integer",
+     "duel2/h1-vs-fastestFee-integer"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ]
+   }
+  },
+  {
+   "name": "final/h2-vs-core2",
+   "model": "cdf_h2",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "final",
+   "policy": {
+    "type": "race",
+    "opponent": "bitcoin-core/target-2",
+    "start": 1797577200,
+    "end": 1797836400,
+    "lookback": [
+     "duel6/h2-vs-core2",
+     "duel5/h2-vs-core2",
+     "duel4/h2-vs-core2",
+     "duel3/h2-vs-core2",
+     "duel2/h2-vs-core2"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ]
+   }
+  },
+  {
+   "name": "final/h3-vs-core3",
+   "model": "cdf_h3",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "final",
+   "policy": {
+    "type": "race",
+    "opponent": "bitcoin-core/target-3",
+    "start": 1797577200,
+    "end": 1797836400,
+    "lookback": [
+     "duel6/h3-vs-core3",
+     "duel5/h3-vs-core3",
+     "duel4/h3-vs-core3",
+     "duel3/h3-vs-core3",
+     "duel2/h3-vs-core3"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ]
+   }
+  },
+  {
+   "name": "final/h3-vs-halfHourFee",
+   "model": "cdf_h3",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "final",
+   "policy": {
+    "type": "race",
+    "opponent": "mempool.space/halfHourFee",
+    "start": 1797577200,
+    "end": 1797836400,
+    "lookback": [
+     "duel6/h3-vs-halfHourFee",
+     "duel5/h3-vs-halfHourFee",
+     "duel4/h3-vs-halfHourFee",
+     "duel3/h3-vs-halfHourFee",
+     "duel2/h3-vs-halfHourFee"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ]
+   }
+  }
+ ],
+ "verdict": "uv run python -m experiments.standings --since 1797577200 --until 1797836400 --prefix final/"
+}
