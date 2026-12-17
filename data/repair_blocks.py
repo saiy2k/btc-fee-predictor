@@ -7,11 +7,13 @@ whole-number percentiles (`fee_precision = 'int'`). For each such block in the
 range this fetches /api/v1/block/<hash>/summary, one call per block of about
 0.3-0.6 MB, and computes the percentiles with core/blockstats.py.
 
-A summary is accepted only if it carries effective feerates. Raw feerates
-understate today's thresholds badly (a median 0.43 times the effective figure
-in the Day 0 sample), so a raw-only answer is noted and the block left as it is.
-Blocks from the last few hours often come back raw-only; running the script
-again later asks for them again.
+A summary counts only if it carries effective feerates. Raw feerates understate
+today's thresholds badly (a median 0.43 times the effective figure in the Day 0
+sample). If it has only those, the effective ones are worked out from the raw
+block (another 1-2 MB), as the live collector does (core/effective.py). Until
+17 December 2026 such a block was left as it was, and training lost every tip
+that had it among its last six blocks: a quarter of the tips from 5 December on
+(docs/beat-mempool-core-log.md, section 31).
 
 Repaired blocks are appended to data/raw/blocks/pages_repair_<start>_<end>.jsonl
 in the same shape as the original pulls; `data.build_tables` then prefers them.
@@ -27,8 +29,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from core.blockstats import fee_stats
+from core.effective import effective_summary
 from data.connect import connect
-from data.fetch_blocks import BASE, RAW_DIR, Throttle, get_json
+from data.fetch_blocks import BASE, RAW_DIR, Throttle, get
 
 
 def load_best() -> dict[int, dict]:
@@ -43,18 +46,20 @@ def load_best() -> dict[int, dict]:
     return best
 
 
-def repair(client, throttle, block: dict, stats: dict, tries: int = 3) -> dict | None:
-    # Which backend answers varies from call to call, so a raw-only answer is worth asking again.
-    for _ in range(tries):
-        s = fee_stats(get_json(client, throttle, f"{BASE}/api/v1/block/{block['hash']}/summary", stats))
-        if s["effective_txs"] > 0 or s["tx_count"] < 200:
-            break
-    else:
-        return None
+def repair(client, throttle, block: dict, stats: dict) -> dict | None:
+    """The block with exact fee figures. None if its raw block cannot be used: it is asked for again next time."""
+    url = f"{BASE}/api/{{}}block/{block['hash']}/{{}}"
+    summary = get(client, throttle, url.format("v1/", "summary"), stats).json()
+    s, how = fee_stats(summary), "summary"
+    if s["effective_txs"] == 0 and s["tx_count"] > 2:
+        try:
+            s, how = fee_stats(effective_summary(summary, get(client, throttle, url.format("", "raw"), stats).content)), "rebuilt"
+        except (ValueError, IndexError, KeyError):
+            return None
     fixed = dict(block)
     fixed["fee_range"] = [s["fee_min"], s["fee_p10"], s["fee_p25"], s["fee_p50"], s["fee_p75"], s["fee_p90"], s["fee_max"]]
     fixed["fee_precision"] = "float"
-    fixed["repaired"] = True
+    fixed["repaired"] = how
     return fixed
 
 
@@ -71,7 +76,7 @@ def main() -> None:
     tried: set[int] = set()
     if out_path.exists():
         with out_path.open() as f:
-            # A raw-only answer is not final: the same block is asked for again on the next run.
+            # A block that could not be repaired is asked for again on the next run.
             tried = {d["top"] for d in map(json.loads, filter(str.strip, f)) if not d.get("raw_only")}
     todo = [b for h, b in sorted(load_best().items(), reverse=True)
             if args.start <= h <= args.end and b["fee_precision"] == "int" and b["tx_count"] > 1 and h not in tried]
@@ -96,7 +101,7 @@ def main() -> None:
             raw_n += fixed is None
             if done % 200 == 0 or done == len(todo):
                 el = time.time() - t0
-                print(f"{done}/{len(todo)}  repaired={fixed_n} raw-only={raw_n} errors={stats['errors']} 429s={stats['rate_limited']}  "
+                print(f"{done}/{len(todo)}  repaired={fixed_n} not repaired={raw_n} errors={stats['errors']} 429s={stats['rate_limited']}  "
                       f"elapsed={el/60:.1f}m eta={el/done*(len(todo)-done)/60:.1f}m", flush=True)
     print("done", flush=True)
 

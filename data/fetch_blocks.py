@@ -89,7 +89,7 @@ def slim(block: dict, fetches: int) -> dict:
     }
 
 
-def get_json(client: httpx.Client, throttle: Throttle, url: str, stats: dict):
+def get(client: httpx.Client, throttle: Throttle, url: str, stats: dict) -> httpx.Response:
     delay = 2.0
     for _ in range(8):
         throttle.wait()
@@ -102,7 +102,7 @@ def get_json(client: httpx.Client, throttle: Throttle, url: str, stats: dict):
             delay = min(delay * 2, 60)
             continue
         if r.status_code == 200:
-            return r.json()
+            return r
         stats["errors"] += 1
         if r.status_code == 429:
             stats["rate_limited"] += 1
@@ -112,6 +112,10 @@ def get_json(client: httpx.Client, throttle: Throttle, url: str, stats: dict):
             time.sleep(delay + random.random())
             delay = min(delay * 2, 60)
     raise RuntimeError(f"giving up on {url}")
+
+
+def get_json(client: httpx.Client, throttle: Throttle, url: str, stats: dict):
+    return get(client, throttle, url, stats).json()
 
 
 def fetch_page(client, throttle, top: int, max_fetch: int, stats: dict) -> list[dict]:
