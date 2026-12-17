@@ -795,6 +795,7 @@ In the real order, `duel5/…` and `duel6/…` won all five duels from each of s
 
 **Tried on the race plan and left out:**
 
+- *A better guess of the luck to come.* In 10 of 18 lost races the plan ended up bidding the minimum on every block. Cause: it counts the luck in such bids as if they could also win a block, which they cannot. But it only does so in the last 10 to 40 blocks, with the win chance already at 5% or less. With the luck counted correctly it won 87.0% instead of 88.2% in the thinnest spot, and the same in calm races. No gain, so the plan stays as it is.
 - *Caring less about the size of the saving.* The plan counts a saving of 100% as 15 points of win chance. With 5 or 0 points it won 1.3 points more at best in the hard markets, and saved up to 5 or 18 points less.
 - *More cautious options.* In 47 to 95% of its live bids `duel6/…` picked the most cautious of its four risk weights, 35% (section 23), so perhaps it wanted more. With 50% and 70% added it won up to 2 points more of the simulated races in the hard markets. But in the real order, from 13 starts, it won the same 65 of 65 races and saved 21% instead of 26%, and on two months of history it won 827 instead of 826 of 842. No real gain.
 
