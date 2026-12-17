@@ -6,7 +6,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 
 *Updated as the run goes.*
 
-- **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict.
+- **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict. The final team is already in place (section 31).
 - **Live board:** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
   - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
   - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
@@ -16,9 +16,9 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 17 December 00:36 UTC, not frozen yet):** all six teams win all five duels. `duel/…` (about 365 blocks) is 11 to 43% cheaper, `duel2/…` (363) 13 to 42%, `duel3/…` (213) 13 to 30%, `duel4/…` (210) 13 to 29%, `duel5/…` (160) 13 to 36%, `duel6/…` (100) 6 to 29%. On time they are 0 to 15 blocks ahead. The frozen race decides.
+- **Live so far (14 December 07:20 to 17 December 12:00 UTC, not frozen yet):** all six teams win all five duels. `duel/…` (about 412 blocks) is 14 to 46% cheaper, `duel2/…` (410) 16 to 44%, `duel3/…` (260) 18 to 36%, `duel4/…` (257) 16 to 31%, `duel5/…` (208) 15 to 38%, `duel6/…` (148) 11 to 29%. On time they are 3 to 15 blocks ahead. The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
-- **Still to decide (17 December):** which team races in the frozen days. `duel6/…` led both comparisons so far (sections 28 and 30). One last look follows shortly before the freeze.
+- **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31). Copies of it, `final/…`, have been bidding for practice since block 980,539 and start to count on 18 December at 07:00 UTC.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -764,3 +764,40 @@ All within what luck explains. The same holds for `duel4/…` and `duel5/…`.
 - *The races do not.* In history I ran 93 or 94 three-day races against each of nine opponents. Every average won as many as `duel6/…`'s, give or take two. In the live simulation `duel6/…` is still best where it is tightest, Core target 2 in a calm race after a busy stretch: 98.0%, against 96.3% and 92.3%.
 
 **The Mac's line drops now and then.** On 16 December all feeds went silent from 20:12 to 20:19 UTC, and again for two minutes from 23:03. A small tester caught the second one: nothing on the Mac had a connection, so it was the line, not mempool.space. No block came in those minutes, and the collector carried on by itself. A block that falls into such a gap is lost for both sides.
+
+### 31. A quarter of the newest training blocks were missing (17 December, 12:00 UTC)
+
+**The flaw.** For some blocks mempool.space's list gives the fees only as whole numbers: 0 or 1 instead of 0.19 or 1.02. The retrain then asks for that block's transactions. But it always asked the same server, left the block alone if that one had no exact figures either, and stopped asking once the block was about 200 blocks old. The models read the last six blocks, so one such block costs six training rows. From 5 to 17 December there were 115 of them, and they cost 422 of 1,605 rows: 26%, in the days that count most.
+
+**The fix.** If the exact figures cannot be had, the retrain now works them out from the raw block, as the collector has done since section 14 (`data/repair_blocks.py`, three new tests). 78 of the 115 blocks had exact figures on mempool.space by now, and 37 were rebuilt. Ten of them had come in while the collector was watching: its own figures are within 0.6% of the new ones.
+
+**What it brings.** Models trained day by day, with and without the missing rows, on the same tips from 5 to 17 December. Log loss, lower is better:
+
+| Horizon | Tips | Without | With | Change |
+|---|---|---|---|---|
+| Next block | 1,175 | 0.2227 | 0.2188 | −1.7% |
+| Within 2 | 1,144 | 0.2108 | 0.2016 | −4.4% |
+| Within 3 | 1,115 | 0.2017 | 0.1946 | −3.5% |
+
+That is the trained model alone. `duel6/…` also has stage 2, which sees mempool.space's own picture of the queue, and there nothing measurable is left: −0.4% to +1.0% on 572 live tips, within luck. So this makes the base sturdier, for instance when that picture is missing. It does not make the finalist clearly better. It is in use from the 12:20 UTC retrain on.
+
+**Third comparison of the teams,** on the 572 live tips the old table had, 300 simulated races per cell, share won. In the markets not shown the three teams won 98 to 100%.
+
+| Duel | Market | `duel4/…` | `duel5/…` | `duel6/…` |
+|---|---|---|---|---|
+| `fastestFee` | calm / calm after busy | 100% / 97.0% | 100% / 99.7% | 100% / 99.7% |
+| `fastestFee` whole numbers | calm / calm after busy | 100% / 97.3% | 100% / 99.0% | 100% / 98.7% |
+| Core target 2 | calm / calm after busy | 93.3% / 81.0% | 97.0% / 90.0% | 98.3% / 94.0% |
+| Core target 3 | calm / calm after busy | 100% / 97.7% | 100% / 99.7% | 100% / 99.7% |
+| `halfHourFee` | calm / calm after busy | 100% / 100% | 100% / 100% | 100% / 100% |
+
+In the real order, `duel5/…` and `duel6/…` won all five duels from each of seven starts (103 to 514 blocks), with the old table and with the new one. So `duel6/…` it is, for all five duels. Core target 2 in a calm race after a busy stretch stays the thinnest spot. With the new table's 40 extra tips, `duel6/…` won only 88% there, in 400 other races. Those races are built from only 10 calm stretches, so a handful of blocks decides them.
+
+**Tried on the race plan and left out:**
+
+- *Caring less about the size of the saving.* The plan counts a saving of 100% as 15 points of win chance. With 5 or 0 points it won 1.3 points more at best in the hard markets, and saved up to 5 or 18 points less.
+- *More cautious options.* In 47 to 95% of its live bids `duel6/…` picked the most cautious of its four risk weights, 35% (section 23), so perhaps it wanted more. With 50% and 70% added it won up to 2 points more of the simulated races in the hard markets. But in the real order, from 13 starts, it won the same 65 of 65 races and saved 21% instead of 26%, and on two months of history it won 827 instead of 826 of 842. No real gain.
+
+**The final team is already in place.** This morning's alarm rang on time, but I only got to it four hours later. The freeze must not hang on that. So five contestants named `final/…`, copies of `duel6/…`'s, have been on the board since block 980,539. They bid for practice until their race starts on 18 December at 07:00 UTC; only bids from then on count. Until then I can still replace them.
+
+**A second count for the verdict.** `experiments/audit.py` counts a race again from the raw records and shares no code with the scorer or the verdict. It takes the cheapest seats from the retrain's own later download of the blocks, reads the opponents' prices again from the answers their sites gave, and checks the time of every bid. On `duel/…`'s 370 to 382 blocks since 14 December not one outcome comes out differently. One block's times do not fit: 980,327, on the evening of the bad line, which the old collector noted a second time after its bids.
