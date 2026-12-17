@@ -802,3 +802,32 @@ In the real order, `duel5/…` and `duel6/…` won all five duels from each of s
 **The final team is already in place.** This morning's alarm rang on time, but I only got to it four hours later. The freeze must not hang on that. So five contestants named `final/…`, copies of `duel6/…`'s, have been on the board since block 980,539. They bid for practice until their race starts on 18 December at 07:00 UTC; only bids from then on count. Until then I can still replace them.
 
 **A second count for the verdict.** `experiments/audit.py` counts a race again from the raw records and shares no code with the scorer or the verdict. It takes the cheapest seats from the retrain's own later download of the blocks, reads the opponents' prices again from the answers their sites gave, and checks the time of every bid. On `duel/…`'s 370 to 382 blocks since 14 December not one outcome comes out differently. One block's times do not fit: 980,327, on the evening of the bad line, which the old collector noted a second time after its bids.
+
+### 32. The plan is too optimistic, and it does not matter (17 December, 13:10 UTC)
+
+**First retrain with the repaired blocks,** 12:20 UTC: 28,471 rows instead of about 28,050. Of the 1,624 tips since 5 December 1,549 now have a training row, against 1,183 of 1,605 before. The new models beat the old ones on the latest blocks, and the final team's bids come from them since block 980,542.
+
+**The flaw.** At the start of a race the plan expects to finish 16 to 30 blocks ahead on time. In the live blocks, replayed in order, it finishes 4 to 9 ahead. The reason: at every block it picks the price that looks best on the chance curve, and what looks best is partly luck. On 7,500 tips of history the lead it claims at the prices it uses is 4 points too high against `fastestFee` (12.5 blocks per 100 claimed, 8.1 real), about 2 points against the average stand-ins for Core, 4 and more against the toughest, and right against `halfHourFee`. On the live tips it is up to 3 points too high.
+
+**Does a correction win more races?** I told the plan to expect 2 to 8 points less than the curve claims until the recent blocks say otherwise, and to trust its measured errors more or less than now. For this I wrote a race simulator that makes the same bids as the real plan (9,196 of 9,196) about 20 to 100 times faster.
+
+| | As it is | 2 points less | 5 points less | 8 points less |
+|---|---|---|---|---|
+| History, 9 opponents, 186 races each: won | 97.8% | 97.7% | 97.6% | 97.5% |
+| Live blocks, Core target 2, calm after busy, 400 races: won | 88.2% | 91.2% | 91.5% | 93.8% |
+| Live blocks, seven other hard spots: won | 97.5 to 99.8% | 97.8 to 100% | 98.2 to 100% | 97.8 to 100% |
+| Saving, live hard spots | 26% | 24% | 22% | 20% |
+
+Only the thinnest spot gains, and in history the races that turned clearly calmer than the blocks before them were all won anyway (10 starts, 9 opponents, the plan as it is). The plan corrects itself as it sees the real score. So it stays as it is.
+
+**The odds for tomorrow, as far as a simulation can tell.** Races of live stretches, but starting from the real last 600 blocks, as the final team will. 600 races per cell, `duel6/…`, share won:
+
+| Duel | Three mixed days | Three busy days | Three calm days |
+|---|---|---|---|
+| `fastestFee` | 100% | 100% | 99.5% |
+| `fastestFee` whole numbers | 100% | 100% | 100% |
+| Core target 2 | 100% | 100% | 96.5% |
+| Core target 3 | 99.8% | 100% | 100% |
+| `halfHourFee` | 100% | 100% | 100% |
+
+The usual caution: the plan has seen these blocks before, and there are only ten calm stretches. The real chances are lower. On two months of history, without stage 2, it won 98 to 100% of the races against rebuilt or average stand-ins and 85 to 98% against the toughest one.
