@@ -16,9 +16,9 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 17 December 12:00 UTC, not frozen yet):** all six teams win all five duels. `duel/…` (about 412 blocks) is 14 to 46% cheaper, `duel2/…` (410) 16 to 44%, `duel3/…` (260) 18 to 36%, `duel4/…` (257) 16 to 31%, `duel5/…` (208) 15 to 38%, `duel6/…` (148) 11 to 29%. On time they are 3 to 15 blocks ahead. The frozen race decides.
+- **Live so far (14 December 07:20 to 17 December 18:35 UTC, not frozen yet):** all six teams win all five duels. `duel/…` (about 445 blocks) is 14 to 44% cheaper, `duel2/…` (443) 16 to 43%, `duel3/…` (293) 17 to 35%, `duel4/…` (290) 14 to 28%, `duel5/…` (240) 13 to 34%, `duel6/…` (181) 8 to 26%. On time they are 3 to 14 blocks ahead. The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
-- **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31). Copies of it, `final/…`, have been bidding for practice since block 980,539 and start to count on 18 December at 07:00 UTC.
+- **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Copies of it, `final/…`, have been bidding for practice since block 980,539 and start to count on 18 December at 07:00 UTC.
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -831,3 +831,36 @@ Only the thinnest spot gains, and in history the races that turned clearly calme
 | `halfHourFee` | 100% | 100% | 100% |
 
 The usual caution: the plan has seen these blocks before, and there are only ten calm stretches. The real chances are lower. On two months of history, without stage 2, it won 98 to 100% of the races against rebuilt or average stand-ins and 85 to 98% against the toughest one.
+
+### 33. The last look before the race: expensive practice, no change (17 December, 18:50 UTC)
+
+**The 18:20 UTC retrain passed.** 28,502 rows, and the new models beat the live ones on the latest blocks (loss 2.073 against 2.358, 1.762 against 2.113, 1.511 against 1.839). The Mac's line dropped five times between 16:10 and 18:05 UTC. No block was lost and no bid was late.
+
+**The final team's practice bids are expensive.** On its first 34 blocks it was on time 3 to 5 blocks more often than the opponents, but it paid more in four of the five duels. Team 6, which makes the same forecasts, on the same blocks:
+
+| Duel | `final/…`: ahead, saving | `duel6/…`: ahead, saving |
+|---|---|---|
+| `fastestFee` | +5, −19% | +2, +1% |
+| `fastestFee` whole numbers | +5, −11% | +2, −3% |
+| Core target 2 | +3, −11% | +3, −4% |
+| Core target 3 | +3, −6% | +3, +9% |
+| `halfHourFee` | +3, +4% | +1, +19% |
+
+Two reasons:
+
+- These blocks were hard: they came slowly, and fees kept jumping between 0.2 and 4 sat/vB. Nobody saved much.
+- In practice the final team always stands at the start line, with no lead and 500 blocks to go. There the plan buys on-time wins first and saves later. It does not count what it has already spent, because practice does not count. In the race it does.
+
+**So does the plan recover if the race itself looks like this?** With the new blocks there are 662 live tips to test on:
+
+| Test for `duel6/…`, five duels each | Won |
+|---|---|
+| Real order, from 7 different starts up to now | 35 of 35, 2 to 9 blocks ahead, 16 to 44% cheaper |
+| Three days made only of the last 9 hours' stretches, 1,000 races | all, 11 to 26% cheaper |
+| An expensive start, then calm days, 4 kinds, 4,000 races | 98.5 to 100% |
+| Calm days, then an expensive end, 2 kinds, 2,000 races | all |
+| From today's blocks into three calm days, 2,000 races | 95.5 to 100%; Core target 2 is the 95.5% |
+
+`duel5/…` does about the same: 93.2% in that last, thinnest spot, and 99.5% against 98.8% for `fastestFee` in calm days. The usual caution applies: the plan has seen these blocks before, so the real chances are lower.
+
+**Nothing changes.** The final team stays `duel6/…`, and the race starts by itself on 18 December at 07:00 UTC.
