@@ -250,8 +250,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/fastestFee",
-    "start": 1797332127,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel4/h1-vs-fastestFee",
      "duel3/h1-vs-fastestFee",
@@ -275,8 +275,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/fastestFee-integer",
-    "start": 1797332127,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel4/h1-vs-fastestFee-integer",
      "duel3/h1-vs-fastestFee-integer",
@@ -300,8 +300,8 @@
    "policy": {
     "type": "race",
     "opponent": "bitcoin-core/target-2",
-    "start": 1797332127,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel4/h2-vs-core2",
      "duel3/h2-vs-core2",
@@ -325,8 +325,8 @@
    "policy": {
     "type": "race",
     "opponent": "bitcoin-core/target-3",
-    "start": 1797332127,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel4/h3-vs-core3",
      "duel3/h3-vs-core3",
@@ -350,8 +350,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/halfHourFee",
-    "start": 1797332127,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel4/h3-vs-halfHourFee",
      "duel3/h3-vs-halfHourFee",
@@ -382,8 +382,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/fastestFee",
-    "start": 1797366783,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel5/h1-vs-fastestFee",
      "duel4/h1-vs-fastestFee",
@@ -421,8 +421,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/fastestFee-integer",
-    "start": 1797366783,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel5/h1-vs-fastestFee-integer",
      "duel4/h1-vs-fastestFee-integer",
@@ -460,8 +460,8 @@
    "policy": {
     "type": "race",
     "opponent": "bitcoin-core/target-2",
-    "start": 1797366783,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel5/h2-vs-core2",
      "duel4/h2-vs-core2",
@@ -499,8 +499,8 @@
    "policy": {
     "type": "race",
     "opponent": "bitcoin-core/target-3",
-    "start": 1797366783,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel5/h3-vs-core3",
      "duel4/h3-vs-core3",
@@ -538,8 +538,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/halfHourFee",
-    "start": 1797366783,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel5/h3-vs-halfHourFee",
      "duel4/h3-vs-halfHourFee",
@@ -577,8 +577,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/fastestFee",
-    "start": 1797407185,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel6/h1-vs-fastestFee",
      "duel5/h1-vs-fastestFee",
@@ -617,8 +617,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/fastestFee-integer",
-    "start": 1797407185,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel6/h1-vs-fastestFee-integer",
      "duel5/h1-vs-fastestFee-integer",
@@ -657,8 +657,8 @@
    "policy": {
     "type": "race",
     "opponent": "bitcoin-core/target-2",
-    "start": 1797407185,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel6/h2-vs-core2",
      "duel5/h2-vs-core2",
@@ -697,8 +697,8 @@
    "policy": {
     "type": "race",
     "opponent": "bitcoin-core/target-3",
-    "start": 1797407185,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel6/h3-vs-core3",
      "duel5/h3-vs-core3",
@@ -737,8 +737,8 @@
    "policy": {
     "type": "race",
     "opponent": "mempool.space/halfHourFee",
-    "start": 1797407185,
-    "end": 1797577200,
+    "start": 1797577200,
+    "end": 1797836400,
     "lookback": [
      "duel6/h3-vs-halfHourFee",
      "duel5/h3-vs-halfHourFee",
