@@ -6,19 +6,19 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 
 *Updated as the run goes.*
 
-- **Phase:** improving the models, until 18 December 07:00 UTC. Then everything is frozen and races live until 21 December 07:00 UTC. Those three frozen days are the verdict. The final team is already in place (section 31).
+- **Phase:** the frozen race, from 18 December 07:00 UTC to 21 December 07:00 UTC. Only `final/…` counts. Its result is checked with `uv run python -m experiments.standings --since 1797577200 --until 1797836400 --prefix final/`. Nothing in the code changes now. The models still retrain every 6 hours, as they did all week, and a new model replaces the live one only if it is better on the latest blocks (section 34).
 - **Live board:** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
   - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
   - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
   - `duel3/…`: averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18);
-  - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). It runs a rehearsal race that ends when the freeze starts;
+  - `duel4/…`: the same chances as `duel3/…`, priced by a plan for the end of the race instead of the knob (from block 980,270, section 19). Its rehearsal race ended when the race started; since then it races in the same three days as `final/…`, for comparison only;
   - `duel5/…`: the average of `duel2/…`'s and `duel3/…`'s chances, and a plan that also chooses how far to stray from the opponent (from block 980,321, section 23);
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **Live so far (14 December 07:20 to 17 December 18:35 UTC, not frozen yet):** all six teams win all five duels. `duel/…` (about 445 blocks) is 14 to 44% cheaper, `duel2/…` (443) 16 to 43%, `duel3/…` (293) 17 to 35%, `duel4/…` (290) 14 to 28%, `duel5/…` (240) 13 to 34%, `duel6/…` (181) 8 to 26%. On time they are 3 to 14 blocks ahead. The frozen race decides.
+- **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
-- **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Copies of it, `final/…`, have been bidding for practice since block 980,539 and start to count on 18 December at 07:00 UTC.
+- **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
 - **Fee figures:** when mempool.space is slow, the models bid on figures rebuilt from the raw block (section 14). Live, these matched mempool.space's own within 0.3% (section 15).
 
 ## The rules of this run (agreed before it started)
@@ -864,3 +864,35 @@ Two reasons:
 `duel5/…` does about the same: 93.2% in that last, thinnest spot, and 99.5% against 98.8% for `fastestFee` in calm days. The usual caution applies: the plan has seen these blocks before, so the real chances are lower.
 
 **Nothing changes.** The final team stays `duel6/…`, and the race starts by itself on 18 December at 07:00 UTC.
+
+### 34. The race has started (18 December, 07:00 UTC)
+
+**The last retrain before the race** (06:20 UTC) passed: 28,562 rows, and the new models beat the live ones on the latest blocks (loss 1.898 against 2.064, 1.766 against 1.887, 1.659 against 1.823). The retraining goes on during the race, as it did all week. That is part of the frozen system, not a change to it.
+
+**Where the six teams stood when the race began.** All blocks each team bid on, from its first block to 18 December 07:00 UTC. Each cell: blocks ahead on time, and how much cheaper. All 30 duels are won (`experiments/results/standings_before_race.json`).
+
+| Team | Blocks | `fastestFee` | whole numbers | Core target 2 | Core target 3 | `halfHourFee` |
+|---|---|---|---|---|---|---|
+| `duel/…` | 506 | +7, 10% | +7, 12% | +6, 29% | +6, 41% | +8, 10% |
+| `duel2/…` | 504 | +7, 13% | +7, 18% | +5, 30% | +4, 40% | +9, 19% |
+| `duel3/…` | 354 | +5, 13% | +6, 15% | +5, 31% | +3, 32% | +7, 21% |
+| `duel4/…` | 351 | +5, 15% | +5, 17% | +6, 31% | +7, 32% | +8, 25% |
+| `duel5/…` | 301 | +4, 16% | +5, 15% | +6, 31% | +6, 37% | +6, 19% |
+| `duel6/…` | 242 | +4, 17% | +6, 10% | +6, 29% | +6, 32% | +7, 20% |
+
+`final/…` practised on 95 blocks. It was 5 to 11 blocks ahead on time, but dearer against `fastestFee` (10%) and `halfHourFee` (4%), and 17 to 18% cheaper against Core. That is how it bids at the start line (section 33).
+
+**The start.**
+
+- At 07:00:06 UTC a scheduled job gave `duel4/…`, `duel5/…` and `duel6/…` the race's three days. They now race beside `final/…` for comparison. 15 contestants changed, only their start and end.
+- The first block of the race, 980,637, came at 07:01 UTC. `final/…` bid 11 seconds later with no fallback: no lead yet, 432 blocks to go, looking back on the logged forecasts of 500 earlier tips. `duel6/…` made exactly the same five bids, as it should.
+- The first bids against the opponents' quotes:
+  - `fastestFee`: 1.516 against 1.512 sat/vB;
+  - whole numbers: 2.04 against 2;
+  - Core target 2: 2.087 against 4.192;
+  - Core target 3: 2.02 against 3.301;
+  - `halfHourFee`: 1.02 against 0.957.
+
+**The bid record at the start** is committed, compressed: `live/record/bids_2026-12-18T0700Z.sqlite.xz` (3.8 MB; the database itself is 62 MB and grows about 22 MB a day, too big for git). Unpack it with `xz -dk`.
+
+**A Claude restart** between about 02:10 and 05:06 UTC stopped only my helper jobs, which were restarted. The collector and the retraining run as login agents and missed nothing.
