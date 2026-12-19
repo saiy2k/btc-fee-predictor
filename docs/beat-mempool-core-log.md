@@ -940,6 +940,6 @@ Two reasons:
 
 **A correction to section 35.** Two blocks had no bids by then, not one. The other is 980,653: the collector never saw it as the latest block, because 980,654 followed before its next look. So far the race has 156 blocks: 2 without bids, 7 with late bids, 1 fallback.
 
-**The VPN** went off at 09:51 UTC and came back at 11:28. The collector carried on over the Mac's own line within about a minute, and no block was lost either time.
+**The VPN** went off at 09:51 UTC and came back at 11:28. The collector carried on over the Mac's own line within about a minute. That line dropped out four more times, and the switch back caused one more gap, each shorter than a minute. No block was lost.
 
 **Retraining:** all three new models beat the live ones at 06:20 UTC (2.123 against 2.383, 1.937 against 2.180, 1.665 against 1.937) and at 12:20 (2.145 against 2.273, 1.786 against 1.816, 1.441 against 1.506).
