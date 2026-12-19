@@ -960,7 +960,7 @@ Two reasons:
 
 **The odds from here** are better than six hours ago, because a lead is what the plan needs before it can bid low. Simulated from this exact standing (400 races per duel and kind of market), it won all 8,000 races. Core target 3 ends 5 to 6 blocks ahead and 8 to 18% cheaper. At noon its weakest cell was 83%. The usual caution applies: the plan has seen those blocks before.
 
-**One block with a hole.** On 980,821 mempool.space's precise fees did not answer for 40 seconds, so `fastestFee` and `halfHourFee` had no quote, and neither side bid in those two duels. The other three went on as usual.
+**One block with a hole.** On 980,821 mempool.space's fee quotes did not answer for about 40 seconds, so neither side had a bid in the three mempool.space duels. The two Core duels went on as usual.
 
 **So far:** 192 blocks, 2 without bids, 8 with late bids, 1 fallback. The VPN went off again at 18:24 UTC. Short dropouts go on, but no block was lost to them.
 
