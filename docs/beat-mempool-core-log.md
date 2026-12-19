@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **The race so far (19 December, 12:35 UTC, 146 blocks, about two fifths):** `final/…` wins all five duels, 1 to 11% cheaper and 1 to 13 blocks ahead on time. Core target 3 is close (section 36).
+- **The race so far (19 December, 18:35 UTC, 180 blocks, half of the time):** `final/…` wins four duels, 8 to 12% cheaper and 8 to 14 blocks ahead on time. In Core target 3 it is 4 blocks ahead but 1.8% dearer for now, so that duel is not won at the moment (section 37).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
@@ -943,3 +943,25 @@ Two reasons:
 **The VPN** went off at 09:51 UTC and came back at 11:28. The collector carried on over the Mac's own line within about a minute. That line dropped out four more times, and the switch back caused one more gap, each shorter than a minute. No block was lost.
 
 **Retraining:** all three new models beat the live ones at 06:20 UTC (2.123 against 2.383, 1.937 against 2.180, 1.665 against 1.937) and at 12:20 (2.145 against 2.273, 1.786 against 1.816, 1.441 against 1.506).
+
+### 37. Half-way: four duels won, Core target 3 ahead on time but dearer (19 December, 18:35 UTC)
+
+**After 180 scored blocks:**
+
+| Duel | On time, us and them | Cost against theirs | Stricter line, us and them |
+|---|---|---|---|
+| `fastestFee` | 134, 121 | 8.6% less | 115, 98 |
+| `fastestFee` whole numbers | 136, 122 | 10.1% less | 119, 97 |
+| Core target 2 | 168, 160 | 8.1% less | 161, 155 |
+| Core target 3 | 171, 167 | **1.8% more** | 168, 161 |
+| `halfHourFee` | 140, 126 | 12.1% less | 124, 117 |
+
+**What happened in Core target 3.** From 980,790 to 980,802 the cheapest seats cost about 0.2 sat/vB. Core asked 0.33 to 0.51 and was on time on 12 of those 13 blocks; the plan often bid 0.7 to 1.1 and gained nothing by it. Then Core went up to 0.91, and on three blocks in a row (980,810 to 980,812) that was just too low while our 1.02 to 1.10 was on time. So the lead grew from 1 block to 4, and the saving went from 0.9% to minus 1.8%.
+
+**The odds from here** are better than six hours ago, because a lead is what the plan needs before it can bid low. Simulated from this exact standing (400 races per duel and kind of market), it won all 8,000 races. Core target 3 ends 5 to 6 blocks ahead and 8 to 18% cheaper. At noon its weakest cell was 83%. The usual caution applies: the plan has seen those blocks before.
+
+**One block with a hole.** On 980,821 mempool.space's precise fees did not answer for 40 seconds, so `fastestFee` and `halfHourFee` had no quote, and neither side bid in those two duels. The other three went on as usual.
+
+**So far:** 192 blocks, 2 without bids, 8 with late bids, 1 fallback. The VPN went off again at 18:24 UTC. Short dropouts go on, but no block was lost to them.
+
+**Retraining** at 18:20 UTC: all three new models beat the live ones (2.126 against 2.440, 1.628 against 1.881, 1.243 against 1.413).
