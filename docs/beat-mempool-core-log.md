@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **The race so far (19 December, 06:20 UTC, 115 blocks, about a quarter):** `final/…` wins all five duels, 2 to 14% cheaper and 1 to 15 blocks ahead on time (section 35).
+- **The race so far (19 December, 12:35 UTC, 146 blocks, about two fifths):** `final/…` wins all five duels, 1 to 11% cheaper and 1 to 13 blocks ahead on time. Core target 3 is close (section 36).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
@@ -919,3 +919,27 @@ Two reasons:
 **Blocks so far:** 124 since the race began. One got no bids (the gap above). On six the bids came too late for everyone, each time because the next block followed within 25 seconds. No fallbacks.
 
 **Retraining** goes on as before. At 00:20 UTC all three models beat the live ones on the latest blocks (2.029 against 2.167, 1.907 against 2.077, 1.755 against 1.850). The 06:20 result follows in the next section.
+
+### 36. Two fifths of the race: all five still won, but Core target 3 is close (19 December, 12:35 UTC)
+
+**After 146 scored blocks:**
+
+| Duel | On time, us and them | Cost against theirs | Stricter line, us and them |
+|---|---|---|---|
+| `fastestFee` | 109, 98 | 7.0% less | 94, 76 |
+| `fastestFee` whole numbers | 111, 98 | 8.1% less | 97, 75 |
+| Core target 2 | 135, 131 | 11.3% less | 129, 126 |
+| Core target 3 | 137, 136 | 0.9% less | 135, 130 |
+| `halfHourFee` | 109, 96 | 8.6% less | 96, 87 |
+
+**Core target 3 is the close one.** Both sides are nearly always on time there, so the lead hangs on three blocks: only we made 980,663 and 980,692, and only Core made 980,678. Our saving was 16.7% after 24 blocks, then 2.3% dearer after 48, 2.4% cheaper after 96 and 0.9% cheaper now.
+
+**The odds from here,** simulated from this exact standing as in section 35 (400 races per duel and kind of market). Every cell comes out at 100% except one. If the rest of the race looks like the last 24 hours, we win Core target 3 in 83% of the races; in the others we end behind on time, never dearer. The plan's own estimate for that duel is 93%. The usual caution applies: the plan has seen those blocks before. Nothing changes, because the team is frozen.
+
+**One fallback.** On 980,773 all seven teams bid the opponent's own quote, because the model refused its mempool snapshot as more than 15 minutes old. The feed itself was fresh, so the model must have picked an older snapshot than it needed. I have not traced why; it happened on one other block, on 14 December. It cost nothing, since both sides made the same bid. To look at after the race.
+
+**A correction to section 35.** Two blocks had no bids by then, not one. The other is 980,653: the collector never saw it as the latest block, because 980,654 followed before its next look. So far the race has 156 blocks: 2 without bids, 7 with late bids, 1 fallback.
+
+**The VPN** went off at 09:51 UTC and came back at 11:28. The collector carried on over the Mac's own line within about a minute, and no block was lost either time.
+
+**Retraining:** all three new models beat the live ones at 06:20 UTC (2.123 against 2.383, 1.937 against 2.180, 1.665 against 1.937) and at 12:20 (2.145 against 2.273, 1.786 against 1.816, 1.441 against 1.506).
