@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **The race so far (20 December, 12:35 UTC, 274 blocks, three quarters of the time):** `final/…` wins all five duels, 6 to 20% cheaper and 3 to 14 blocks ahead on time (section 40).
+- **The race so far (20 December, 18:35 UTC, 311 blocks, 83% of the time):** `final/…` wins all five duels, 5 to 22% cheaper and 3 to 14 blocks ahead on time (section 41).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
@@ -1019,3 +1019,23 @@ Two reasons:
 **Retraining** at 12:20 UTC: all three new models beat the live ones (1.777 against 1.916, 1.052 against 1.155, 0.743 against 0.766).
 
 **Disk space to watch.** The Mac's free space fell from 31 to 20 GB in six hours. It is not this project, whose files total under 3 GB. The race needs about 0.2 GB more, but a full disk would stop the bids from being saved, so the alarm now also rings below 8 GB.
+
+### 41. Twelve hours to go: five of five (20 December, 18:35 UTC)
+
+**After 311 scored blocks:**
+
+| Duel | On time, us and them | Cost against theirs | Stricter line, us and them |
+|---|---|---|---|
+| `fastestFee` | 242, 236 | 18.6% less | 213, 198 |
+| `fastestFee` whole numbers | 243, 237 | 20.2% less | 216, 196 |
+| Core target 2 | 289, 280 | 12.0% less | 271, 268 |
+| Core target 3 | 297, 294 | 4.9% less | 288, 282 |
+| `halfHourFee` | 266, 252 | 22.4% less | 243, 235 |
+
+**The next-block leads shrank** from 9 and 10 blocks to 6 each. The plan took cheap chances there and missed three or four blocks that mempool.space made. On the latest block it bid 1.015 against mempool.space's 1.0, so it is guarding what is left.
+
+**The odds from here,** simulated from this exact standing as before: all 8,000 races won, ending 2 to 11 blocks ahead on average and 6 to 31% cheaper. The plan's own estimate is lowest for Core target 3, at 94%. The usual caution applies: the plan has seen those blocks before.
+
+**So far:** 327 blocks: 4 without bids, 9 with late bids, 1 fallback. The only one lost since the last check is 980,944, which was never seen as the latest block.
+
+**Retraining** at 18:20 UTC: all three new models beat the live ones (1.665 against 1.854, 0.981 against 1.063, 0.656 against 0.675). **Disk space** is back at 27 GB.
