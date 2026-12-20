@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **The race so far (20 December, 00:35 UTC, 211 blocks, 58% of the time):** `final/…` wins all five duels, 2 to 16% cheaper and 4 to 14 blocks ahead on time (section 38).
+- **The race so far (20 December, 06:35 UTC, 244 blocks, two thirds of the time):** `final/…` wins all five duels, 6 to 18% cheaper and 3 to 14 blocks ahead on time (section 39).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
@@ -983,3 +983,21 @@ Two reasons:
 **So far:** 223 blocks. All 31 since the last check had bids from both sides, none late, despite ten short dropouts. The VPN came back at 19:32 UTC.
 
 **Retraining** at 00:20 UTC: all three new models beat the live ones (2.028 against 2.288, 1.297 against 1.510, 0.909 against 1.032).
+
+### 39. Two thirds of the race: five of five, by wider margins (20 December, 06:35 UTC)
+
+**After 244 scored blocks:**
+
+| Duel | On time, us and them | Cost against theirs | Stricter line, us and them |
+|---|---|---|---|
+| `fastestFee` | 184, 174 | 15.0% less | 159, 145 |
+| `fastestFee` whole numbers | 186, 175 | 16.2% less | 163, 143 |
+| Core target 2 | 227, 218 | 12.6% less | 215, 212 |
+| Core target 3 | 230, 227 | 6.0% less | 226, 220 |
+| `halfHourFee` | 199, 185 | 17.8% less | 181, 173 |
+
+**The plan is spending its leads,** as designed: the savings grew in all five duels, while three leads shrank by 1 or 2 blocks. Core target 3 has the thinnest lead, 3 blocks.
+
+**So far:** 256 blocks. All 33 since the last check had bids from both sides, none late, despite nine short dropouts.
+
+**Retraining** at 06:20 UTC: all three new models beat the live ones (1.884 against 2.149, 1.164 against 1.394, 0.787 against 0.988).
