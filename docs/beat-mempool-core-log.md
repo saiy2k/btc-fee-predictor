@@ -978,7 +978,7 @@ Two reasons:
 | Core target 3 | 201, 197 | 2.2% less | 198, 191 |
 | `halfHourFee` | 170, 156 | 15.5% less | 154, 147 |
 
-**Core target 3 turned as the simulations expected.** Over the last 31 blocks the plan kept its lead of 4 and bid lower, so the cost went from 1.8% more to 2.2% less. The saving grew in the other four duels too, without losing ground on time.
+**Core target 3 turned as the simulations expected.** Over the last 31 blocks the plan kept its lead of 4 and bid lower, so the cost went from 1.8% more to 2.2% less. The saving grew in the other four duels too, and their leads on time moved by at most one block.
 
 **So far:** 223 blocks. All 31 since the last check had bids from both sides, none late, despite ten short dropouts. The VPN came back at 19:32 UTC.
 
