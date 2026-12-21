@@ -16,7 +16,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
 - **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **The race so far (21 December, 00:35 UTC, 345 blocks, 91% of the time):** `final/…` wins all five duels, 4 to 25% cheaper and 3 to 14 blocks ahead on time (section 42).
+- **The race so far (21 December, 06:35 UTC, 380 blocks, 99% of the time):** `final/…` wins all five duels, 4 to 27% cheaper and 3 to 14 blocks ahead on time (section 43).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
@@ -1061,3 +1061,23 @@ Two reasons:
 **So far:** 360 blocks: 4 without bids, 9 with late bids, 1 fallback, none new since the last check. Block 980,995 came first with raw fee rates only; the effective ones arrived 12 minutes later, so it is scored like the rest.
 
 **Retraining** at 00:20 UTC: all three new models beat the live ones (1.521 against 1.813, 1.028 against 1.207, 0.656 against 0.791). **Disk space** fell to 21 GB free. This whole worktree takes 1.5 GB, so the drop comes from elsewhere. The alarm rings below 8 GB.
+
+### 43. Last check before the finish: five of five (21 December, 06:35 UTC)
+
+**After 380 scored blocks:**
+
+| Duel | On time, us and them | Cost against theirs | Stricter line, us and them |
+|---|---|---|---|
+| `fastestFee` | 302, 298 | 21.4% less | 271, 258 |
+| `fastestFee` whole numbers | 303, 299 | 22.9% less | 274, 256 |
+| Core target 2 | 353, 344 | 14.9% less | 334, 331 |
+| Core target 3 | 364, 361 | 4.2% less | 354, 348 |
+| `halfHourFee` | 333, 319 | 26.9% less | 309, 301 |
+
+**The next-block leads shrank** from 6 to 4. In the 35 new blocks we made 30 and mempool.space 32. Their 1.0, the usual floor, made nearly every block in this calm market. The plan bid 0.3 to 0.7 and missed three that they made (981,001, 981,004 and 981,011), while they missed one we made (980,998). The other leads held at 9, 3 and 14. About three blocks are left before 07:00. The plan's own estimate is 100% for four duels and 99.98% for Core target 3, and all 8,000 simulated races are won.
+
+**The side view turned against us** on the next block. Against mempool.space asked again a minute later, we are on time 273 against 276 and 274 against 276, though still 22 to 24% cheaper, so under that view those two duels would lose. The race rule compares quotes taken at the same moment, where we lead by 4. The other three duels win the side view too. The verdict will say so.
+
+**So far:** 398 blocks: 4 without bids, 11 with late bids, 1 fallback. In both new late ones (981,008 and 981,017) the next block turned up while we were still bidding, so they drop out for both sides. Block 981,034 is still waiting for its effective fee rates.
+
+**Retraining** at 06:20 UTC, the last one of the race: all three new models beat the live ones (1.463 against 1.573, 0.870 against 0.938, 0.549 against 0.561). **The VPN** is off now. Since 00:35 there were four short dropouts between 03:38 and 04:47 UTC, the longest about 90 seconds, and none cost a block. **Disk space:** 19.9 GB free.
