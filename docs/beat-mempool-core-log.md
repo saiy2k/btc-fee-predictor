@@ -6,8 +6,8 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 
 *Updated as the run goes.*
 
-- **Phase:** the frozen race, from 18 December 07:00 UTC to 21 December 07:00 UTC. Only `final/…` counts. Its result is checked with `uv run python -m experiments.standings --since 1797577200 --until 1797836400 --prefix final/`. Nothing in the code changes now. The models still retrain every 6 hours, as they did all week, and a new model replaces the live one only if it is better on the latest blocks (section 34).
-- **Live board:** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
+- **Phase:** finished. The frozen race ran from 18 December 07:00 UTC to 21 December 07:00 UTC, and `final/…` won all five duels (section 44).
+- **Live board (until 21 December, 08:15 UTC):** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
   - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
   - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
   - `duel3/…`: averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18);
@@ -15,8 +15,8 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel5/…`: the average of `duel2/…`'s and `duel3/…`'s chances, and a plan that also chooses how far to stray from the opponent (from block 980,321, section 23);
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
-- **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, which restart by themselves after a reboot (section 12; `live/launchd.sh status`, and `uninstall` after the verdict).
-- **The race so far (21 December, 06:35 UTC, 380 blocks, 99% of the time):** `final/…` wins all five duels, 4 to 27% cheaper and 3 to 14 blocks ahead on time (section 43).
+- **Running as:** nothing any more. The login agents `local.fee-race.collector` and `local.fee-race.retrain` were removed after the verdict (21 December, 08:15 UTC, section 44); section 44 says how to start them again from the main checkout.
+- **The verdict (21 December, 08:15 UTC):** `final/…` won all five duels over 383 or 384 blocks, 3 to 13 blocks ahead on time and 4 to 27% cheaper. It is narrow against mempool.space's next-block estimate (section 44).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
 - **The finalist:** `duel6/…`, for all five duels. It was best or within a point of the best in all three comparisons (sections 28, 30 and 31), and a last look changed nothing (section 33). Its copy `final/…` bid for practice from block 980,539, and races since block 980,637 (18 December, 07:01 UTC).
@@ -1081,3 +1081,68 @@ Two reasons:
 **So far:** 398 blocks: 4 without bids, 11 with late bids, 1 fallback. In both new late ones (981,008 and 981,017) the next block turned up while we were still bidding, so they drop out for both sides. Block 981,034 is still waiting for its effective fee rates.
 
 **Retraining** at 06:20 UTC, the last one of the race: all three new models beat the live ones (1.463 against 1.573, 0.870 against 0.938, 0.549 against 0.561). **The VPN** is off now. Since 00:35 there were four short dropouts between 03:38 and 04:47 UTC, the longest about 90 seconds, and none cost a block. **Disk space:** 19.9 GB free.
+
+### 44. The verdict: five of five (21 December, 08:15 UTC)
+
+**We won all five duels.** Over the three frozen days (18 December 07:00 to 21 December 07:00 UTC), `final/…`'s bids were on time at least as often as each opponent's and cheaper on average, on the same 383 or 384 blocks: 3 to 13 blocks ahead on time and 4 to 27% cheaper. A second, separate download of the blocks (`experiments.audit`) agrees with every bid: none wrong, no outcome turned round.
+
+The verdict as `uv run python -m experiments.verdict` prints it (also in `experiments/results/verdict.json`):
+
+**5 of 5 duels won.**
+
+| Duel | Blocks | On time: us / them | Average cost: us / them | Saving | Result |
+| --- | --- | --- | --- | --- | --- |
+| mempool.space/fastestFee | 383 | 303 / 300 | 119.4 / 152.7 sats | 21.8% | won |
+| mempool.space/fastestFee-integer | 383 | 304 / 301 | 122.0 / 159.0 sats | 23.3% | won |
+| bitcoin-core/target-2 | 384 | 354 / 347 | 127.6 / 150.0 sats | 14.9% | won |
+| bitcoin-core/target-3 | 384 | 369 / 366 | 115.2 / 120.2 sats | 4.1% | won |
+| mempool.space/halfHourFee | 383 | 337 / 324 | 58.8 / 80.9 sats | 27.3% | won |
+
+How solid is it?
+
+| Duel | Caught only by us / only by them | Against the quote a minute later | Stricter line, on time: us / them | Emergency copies of their quote |
+| --- | --- | --- | --- | --- |
+| mempool.space/fastestFee | 19 / 16 | lost, -4 on time, 23% cheaper | 272 / 260 of 383 | 1 |
+| mempool.space/fastestFee-integer | 21 / 18 | lost, -3 on time, 24% cheaper | 275 / 258 of 383 | 1 |
+| bitcoin-core/target-2 | 12 / 5 | won, +5 on time, 15% cheaper | 335 / 334 of 384 | 1 |
+| bitcoin-core/target-3 | 5 / 2 | won, +2 on time, 4% cheaper | 359 / 353 of 384 | 1 |
+| mempool.space/halfHourFee | 15 / 2 | won, +10 on time, 29% cheaper | 313 / 306 of 383 | 1 |
+
+Day by day:
+
+| Duel | Day 1 | Day 2 | Day 3 |
+| --- | --- | --- | --- |
+| mempool.space/fastestFee | won, +13 on time, 5% cheaper | lost, -3 on time, 27% cheaper | lost, -7 on time, 35% cheaper |
+| mempool.space/fastestFee-integer | won, +15 on time, 6% cheaper | lost, -4 on time, 28% cheaper | lost, -8 on time, 38% cheaper |
+| bitcoin-core/target-2 | won, +4 on time, 13% cheaper | won, +5 on time, 12% cheaper | lost, -2 on time, 27% cheaper |
+| bitcoin-core/target-3 | won, +1 on time, 2% cheaper | won, +2 on time, 12% cheaper | lost, +0 on time, 7% dearer |
+| mempool.space/halfHourFee | won, +13 on time, 5% cheaper | won, +1 on time, 34% cheaper | lost, -1 on time, 47% cheaper |
+
+The other teams, over the same days:
+
+| Duel | duel | duel2 | duel3 | duel4 | duel5 | duel6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| mempool.space/fastestFee | lost, -1 on time, 17% cheaper | lost, -1 on time, 21% cheaper | won, +1 on time, 5% cheaper | won, +2 on time, 11% cheaper | won, +3 on time, 19% cheaper | won, +3 on time, 22% cheaper |
+| mempool.space/fastestFee-integer | lost, -1 on time, 18% cheaper | lost, -1 on time, 21% cheaper | won, +0 on time, 12% cheaper | won, +3 on time, 17% cheaper | won, +3 on time, 21% cheaper | won, +3 on time, 23% cheaper |
+| bitcoin-core/target-2 | won, +2 on time, 24% cheaper | won, +2 on time, 17% cheaper | won, +3 on time, 16% cheaper | won, +8 on time, 8% cheaper | won, +6 on time, 13% cheaper | won, +7 on time, 15% cheaper |
+| bitcoin-core/target-3 | won, +1 on time, 23% cheaper | won, +0 on time, 13% cheaper | won, +3 on time, 8% cheaper | won, +4 on time, 2% cheaper | won, +4 on time, 5% cheaper | won, +3 on time, 4% cheaper |
+| mempool.space/halfHourFee | lost, -3 on time, 30% cheaper | lost, -3 on time, 38% cheaper | won, +0 on time, 27% cheaper | won, +16 on time, 18% cheaper | won, +12 on time, 24% cheaper | won, +13 on time, 27% cheaper |
+
+The simplest rules against the same quotes:
+
+| Duel | the last block's price | the average of the last 6 | the last block's price plus a margin |
+| --- | --- | --- | --- |
+| mempool.space/fastestFee | lost, -87 on time, 40% cheaper | lost, -57 on time, 38% cheaper | lost, -45 on time, 38% cheaper |
+| mempool.space/fastestFee-integer | lost, -88 on time, 42% cheaper | lost, -58 on time, 41% cheaper | lost, -46 on time, 40% cheaper |
+
+**How solid it is, in plain words:**
+
+- **Against Bitcoin Core and `halfHourFee`, the win holds up.** It survives both checks: the opponent asked again a minute later, and the stricter line.
+- **Against mempool.space's next-block estimate it is narrow.** We are about 22% cheaper, but on time only 3 blocks more often in 383. Asked a minute later, when it knew more than we did, mempool.space is on time 3 or 4 blocks more often than us, while we are still 23 to 24% cheaper.
+- **The race plan won it on day 1.** It bought a lead on time first (all five duels won that day) and spent it on cheaper bids afterwards, as designed (sections 19 and 33). Taken alone, day 3 loses all five duels, and Core target 3 that day is level on time and 7% dearer. The rule judges the three days together, so the win stands, but a product would need steadier bids.
+- **The other teams:** `duel3/…`, `duel4/…` and `duel5/…` also win all five, and `duel6/…` matches `final/…`, its copy. The first two teams lose three duels by 1 to 3 blocks on time, while 17 to 38% cheaper.
+- **The simplest rules** (the last block's price, the average of the last 6, the last price plus a margin) lose the next-block duels by 45 to 88 blocks on time, while 38 to 42% cheaper.
+
+**Winding down:** the login agents are removed (`live/launchd.sh uninstall`), so the collector and the retrain loop stopped at 08:15 UTC, after block 981,039. The final bid record (1,202 blocks, 44,084 bids, integrity checked) is committed compressed as `live/record/bids_2026-12-21T0815Z.sqlite.xz`.
+
+**To bring this back to the main checkout** (after review): merge this branch into `main`. In the main checkout, unpack the record with `xz -dc live/record/bids_2026-12-21T0815Z.sqlite.xz > live/bids.sqlite`, and copy `models/` and `data/processed/` from this worktree, since git does not carry them. Then `live/launchd.sh install` there starts the collector and the retrain loop again.
