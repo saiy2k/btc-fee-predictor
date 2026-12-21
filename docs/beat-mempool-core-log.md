@@ -6,8 +6,8 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
 
 *Updated as the run goes.*
 
-- **Phase:** finished. The frozen race ran from 18 December 07:00 UTC to 21 December 07:00 UTC, and `final/…` won all five duels (section 44).
-- **Live board (until 21 December, 08:15 UTC):** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours:
+- **Phase:** finished. The frozen race ran from 18 December 07:00 UTC to 21 December 07:00 UTC, and `final/…` won all five duels (section 44). The branch is merged into `main` (section 45).
+- **Live board:** six teams of five duel contestants bid on every block, all on the r14w_hl8 models, retrained every 6 hours. It paused from 08:15 to 09:00 UTC on 21 December for the move to the main checkout (section 45):
   - `duel/…`: the trained model alone (from block 980,101, 14 December 07:22 UTC);
   - `duel2/…`: adds stage 2, which reads mempool.space's projected blocks (from block 980,103);
   - `duel3/…`: averages the model with the queue formula, then applies its own stage 2 (from block 980,267, 15 December, section 18);
@@ -15,7 +15,7 @@ An autonomous 7-day run: train the fee predictor until its bids beat mempool.spa
   - `duel5/…`: the average of `duel2/…`'s and `duel3/…`'s chances, and a plan that also chooses how far to stray from the opponent (from block 980,321, section 23);
   - `duel6/…`: `duel5/…` with a queue formula that knows blocks mostly land exactly on 1.0 (from block 980,383, section 25). Best in the tests so far, by a little.
 - **Knob of the first three teams:** κ0 4 for the next block, 8 within 2-3 blocks, η 0.4, ε 0.01 (section 9).
-- **Running as:** nothing any more. The login agents `local.fee-race.collector` and `local.fee-race.retrain` were removed after the verdict (21 December, 08:15 UTC, section 44); section 44 says how to start them again from the main checkout.
+- **Running as:** macOS login agents `local.fee-race.collector` and `local.fee-race.retrain`, from the main checkout since 21 December 09:00 UTC (section 45; check with `live/launchd.sh status`).
 - **The verdict (21 December, 08:15 UTC):** `final/…` won all five duels over 383 or 384 blocks, 3 to 13 blocks ahead on time and 4 to 27% cheaper. It is narrow against mempool.space's next-block estimate (section 44).
 - **Before the race (14 December 07:20 to 18 December 07:00 UTC):** all six teams won all five duels, 10 to 41% cheaper and 3 to 9 blocks ahead on time, over 242 to 506 blocks (table in section 34). The frozen race decides.
 - **mempool.space's servers:** some hold only part of the queue or do not answer since 15 December. The collector picks a good one by address (section 22), and since 16 December asks several at once, so a bad connection no longer delays the bids (section 24). It also knows each server's second, newer address, since five of them went silent at the old ones (section 26).
@@ -1146,3 +1146,14 @@ The simplest rules against the same quotes:
 **Winding down:** the login agents are removed (`live/launchd.sh uninstall`), so the collector and the retrain loop stopped at 08:15 UTC, after block 981,039. The final bid record (1,202 blocks, 44,084 bids, integrity checked) is committed compressed as `live/record/bids_2026-12-21T0815Z.sqlite.xz`.
 
 **To bring this back to the main checkout** (after review): merge this branch into `main`. In the main checkout, unpack the record with `xz -dc live/record/bids_2026-12-21T0815Z.sqlite.xz > live/bids.sqlite`, and copy `models/` and `data/processed/` from this worktree, since git does not carry them. Then `live/launchd.sh install` there starts the collector and the retrain loop again.
+
+### 45. Back to the main checkout (21 December, 09:00 UTC)
+
+After the verdict, at the user's request:
+
+- **Merged:** `main` was fast-forwarded to this branch (89 commits). Nothing is pushed.
+- **Moved into the main checkout,** since git does not carry them: the full bid record (44,084 bids, blocks up to 981,039, integrity checked), `models/`, the processed tables and 98 new raw files. Main's older processed tables are kept in `data/processed/before-merge-2026-12-21/`.
+- **Checked:** `uv sync` added the new packages, and all 148 tests pass in the main checkout.
+- **Running again:** the login agents were installed from the main checkout and run there since 09:00 UTC. On start, the collector filled in the seven blocks it had missed (981,040 to 981,046). The next retrain is at 12:20 UTC.
+- **Not in main:** the last commit of the 14 December branch (5c8d462, its end-of-run note in `docs/training-log.md`). This branch never had it.
+- **This worktree** is no longer used, and its copies of the data are now stale.
