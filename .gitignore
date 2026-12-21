@@ -14,3 +14,4 @@ models/
 experiments/results/*.pkl
 experiments/results/*.npz
 *.tmp
+web/public/data/board.json

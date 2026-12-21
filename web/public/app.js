@@ -1,14 +1,19 @@
 // The fee board. Everything on the page comes from one object, the shape of data/sample.json.
 
 // The only place that knows where the data comes from: later this reads Firestore's board/latest.
+// data/board.json is written by web/tools/board.py from the live bid log; without it, the sample.
 async function load() {
-  const r = await fetch("data/sample.json");
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+  for (const file of ["data/board.json", "data/sample.json"]) {
+    const r = await fetch(file, { cache: "no-cache" });
+    if (r.ok) return r.json();
+    if (r.status !== 404) throw new Error(`${file}: HTTP ${r.status}`);
+  }
+  throw new Error("no fee data");
 }
+const REFRESH_MS = 30_000;
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null, tab: null, hidden: {} };   // hidden: competitors taken off the chart, per tab
+const state = { data: null, tab: null, horizon: null, hidden: {} };   // tab: a horizon or "more"; hidden: competitors taken off the chart, per horizon
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -43,8 +48,10 @@ function renderStatus() {
     : `${block} · ${ago(tip.seen_at)}`;
 }
 
+const views = () => [...state.data.tabs, { id: "more", label: "Details" }];
+
 function renderTabs() {
-  $("tabs").replaceChildren(...state.data.tabs.map((t) => {
+  $("tabs").replaceChildren(...views().map((t) => {
     const on = t.id === state.tab;
     const b = el("button", { type: "button", role: "tab", id: `tab-${t.id}`, tabIndex: on ? 0 : -1 }, t.label);
     b.setAttribute("aria-selected", on);
@@ -53,7 +60,7 @@ function renderTabs() {
     b.onkeydown = (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!step) return;
-      const all = state.data.tabs;
+      const all = views();
       select(all[(all.indexOf(t) + step + all.length) % all.length].id);
       $(`tab-${state.tab}`).focus();
     };
@@ -62,8 +69,116 @@ function renderTabs() {
   $("panel").setAttribute("aria-labelledby", `tab-${state.tab}`);
 }
 
+const DOTS = 24;
+
+// The main view: what to pay, and how we and the logged services did on the same blocks.
+function renderPay(tab) {
+  const { tx_vsize, since } = state.data;
+  const ours = tab.services.find((s) => s.ours);
+  $("ask").textContent = tab.k === 1 ? "To get into the next block, pay" : `To get in within the next ${tab.k} blocks, pay`;
+  $("hero").textContent = rate(ours.quote);
+  $("typical").textContent = ours.quote == null ? "" : `About ${whole(ours.quote * tx_vsize)} sats for a typical payment`;
+
+  const need = tab.history.needed.slice(-DOTS);
+  const short = new Date(since * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const head = el("div", { className: "head" }, el("span"), el("span", { className: "num" }, "Got in", el("small", {}, `since ${short}`)),
+    el("span", { className: "num" }, "Avg cost", el("small", {}, "sats")), el("span", { className: "num" }, "Ours costs"));
+  // Each of our bids, followed by the services it was tuned against (docs/beat-mempool-core-log.md).
+  const scored = tab.services.filter((s) => s.scored && tab.history.bids[s.id]);
+  const mine = scored.filter((s) => s.ours);
+  const match = (s) => mine.find((o) => o.id === s.against) ?? ours;
+  const groups = mine.map((o) => [o, ...scored.filter((s) => !s.ours && match(s) === o)]);
+  const rows = groups.flatMap((g, gi) => g.map((s) => [s, gi])).map(([s, gi]) => {
+    const bids = tab.history.bids[s.id].slice(-DOTS);
+    const got = bids.filter((v, i) => v >= need[i]).length;
+    const dots = el("span", { className: "trail" },
+      el("span", { className: "dots", role: "img", tabIndex: 0, "data-group": gi,
+        "aria-label": `Got in ${got} of the last ${bids.length} blocks. Arrow keys step through the blocks.` },
+        ...bids.map((v, i) => el("i", { className: v >= need[i] ? "in" : "out" }))),
+      el("span", { className: "count", ariaHidden: "true" }, `${got} of last ${bids.length}`));
+    const diff = Math.round(100 * (match(s).avg_cost / s.avg_cost - 1));
+    const vs = s.ours ? "" : diff === 0 ? "the same" : `${Math.abs(diff)}% ${diff < 0 ? "less" : "more"}`;
+    const name = el("span", {}, s.name, ...(s.ours && mine.length > 1 ? [el("small", {}, s.detail)] : []));
+    const cls = s.ours ? (s === mine[0] ? "row ours" : "row ours group") : "row";
+    return el("div", { className: cls }, name,
+      el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, whole(s.avg_cost)),
+      el("span", { className: "num" }, vs), dots);
+  });
+  $("record").replaceChildren(head, ...rows);
+  blockReadout(tab, groups, need);
+  $("record-note").textContent = `Got in and avg cost: the same ${whole(ours.scored)} blocks since ${day(since)}, for a ${tx_vsize} vB payment.`;
+
+  const rest = tab.services.filter((s) => !s.scored && s.quote != null);
+  $("unscored").textContent = rest.length
+    ? `Also quoting now, not scored yet: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
+}
+
+// Hover, tap or arrow keys on a row of dots: the same block is marked in every row of that comparison (one of our
+// bids and the services it was tuned against), and the tip lists their bids.
+function blockReadout(tab, groups, need) {
+  const tips = tab.history.tips.slice(-DOTS), last = need.length - 1;
+  const mark = (ok) => el("i", { className: `key ${ok ? "ok" : "late-dot"}` });
+  const rows = [...$("record").querySelectorAll(".dots")];
+  let at = null;
+  const hide = () => {
+    at = null;
+    $("tip").hidden = true;
+    rows.forEach((d) => d.querySelector(".at")?.classList.remove("at"));
+  };
+  const show = (i, dots) => {
+    at = Math.max(0, Math.min(last, i));
+    const group = dots.dataset.group, order = groups[group], bids = order.map((s) => tab.history.bids[s.id].slice(-DOTS));
+    rows.forEach((d) => [...d.children].forEach((dot, j) => dot.classList.toggle("at", j === at && d.dataset.group === group)));
+    const first = tips[at] + 1;
+    const tip = $("tip");
+    // Bids that got in show how much they paid over the price; the lowest of them is marked "cheapest".
+    const ins = bids.map((b) => b[at]).filter((v) => v >= need[at]);
+    const best = ins.length ? Math.min(...ins) : null;
+    const over = (v) => el("span", { className: "over" }, v >= need[at] ? `+${rate(v - need[at])}` : "");
+    tip.replaceChildren(
+      el("p", { className: "muted" }, tab.k === 1 ? `Block ${whole(first)}` : `Blocks ${whole(first)} to ${whole(first + tab.k - 1)}`),
+      el("p", {}, tab.k === 1 ? "Price that got in" : "Lowest price that got in", el("b", {}, rate(need[at])),
+        el("span", { className: "over" }, "over")),
+      ...order.map((s, r) => {
+        const v = bids[r][at];
+        return el("p", {}, mark(v >= need[at]), s.name, ...(v === best ? [el("span", { className: "best" }, "cheapest")] : []),
+          el("b", {}, rate(v)), over(v));
+      }));
+    tip.hidden = false;
+    const dot = dots.children[at].getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const right = dot.right + 12 + w <= innerWidth - 8;
+    tip.style.left = `${Math.max(8, right ? dot.right + 12 : dot.left - 12 - w)}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, dot.top - h / 2))}px`;
+  };
+  const nearest = (e, dots) => {
+    const a = dots.children[0].getBoundingClientRect(), b = dots.children[1]?.getBoundingClientRect();
+    return Math.round((e.clientX - a.left - a.width / 2) / (b ? b.left - a.left : 1));
+  };
+  rows.forEach((dots) => {
+    const trail = dots.parentElement;
+    trail.onpointermove = trail.onpointerdown = (e) => show(nearest(e, dots), dots);
+    dots.onfocus = () => show(at ?? last, dots);
+    dots.onblur = hide;
+    dots.onkeydown = (e) => {
+      const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (move) { e.preventDefault(); show((at ?? last) + move, dots); }
+      if (e.key === "Escape") hide();
+    };
+  });
+  $("record").onpointerleave = hide;
+  hide();
+}
+
+function renderHorizons() {
+  $("horizons").replaceChildren(...state.data.tabs.map((t) => {
+    const b = el("button", { type: "button" }, t.label);
+    b.setAttribute("aria-pressed", t.id === state.horizon);
+    b.onclick = () => { state.horizon = t.id; render(); };
+    return b;
+  }));
+}
+
 function renderServices(tab) {
-  $("hero").textContent = rate(tab.services.find((s) => s.ours).quote);
   $("services").replaceChildren(...tab.services.map((s) => {
     const name = el("th", { scope: "row" }, s.name, el("span", {}, s.detail));
     const row = el("tr", { className: s.ours ? "ours" : "" }, name, el("td", { className: "num" }, rate(s.quote)));
@@ -223,10 +338,11 @@ function renderChart(tab) {
       ...[...series].reverse().map((s) => cell(s.v[i], i)))).reverse()));
 }
 
-const currentTab = () => state.data.tabs.find((t) => t.id === state.tab);
+const currentTab = () => state.data.tabs.find((t) => t.id === state.horizon);
 
 function select(id) {
   state.tab = id;
+  if (id !== "more") state.horizon = id;
   history.replaceState(null, "", `#${id}`);
   render();
 }
@@ -234,21 +350,42 @@ function select(id) {
 function render() {
   renderStatus();
   renderTabs();
-  renderChart(currentTab());
-  renderServices(currentTab());
+  const more = state.tab === "more";
+  $("pay").hidden = more;
+  $("more").hidden = !more;
+  if (more) {
+    renderHorizons();
+    renderChart(currentTab());
+    renderServices(currentTab());
+  } else renderPay(currentTab());
+}
+
+// A new block redraws the board; otherwise only the "min ago" moves. A failed check keeps what is shown.
+async function refresh() {
+  try {
+    const data = await load();
+    if (data.generated_at === state.data.generated_at) return renderStatus();
+    state.data = data;
+    render();
+  } catch (e) {
+    console.warn(e);
+    renderStatus();
+  }
 }
 
 try {
   state.data = await load();
   const wanted = location.hash.slice(1);
-  state.tab = (state.data.tabs.find((t) => t.id === wanted) ?? state.data.tabs[0]).id;
+  state.tab = (views().find((t) => t.id === wanted) ?? views()[0]).id;
+  state.horizon = state.tab === "more" ? state.data.tabs[0].id : state.tab;
   $("board").hidden = false;
   render();
   let width = $("chart").clientWidth;
   addEventListener("resize", () => {
-    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; renderChart(currentTab()); }
+    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; if (state.tab === "more") renderChart(currentTab()); }
   });
   addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
+  if (!state.data.sample) setInterval(refresh, REFRESH_MS);
 } catch (e) {
   console.error(e);
   $("board").hidden = true;
