@@ -13,7 +13,7 @@ async function load() {
 const REFRESH_MS = 30_000;
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null, tab: null, hidden: {} };   // hidden: competitors taken off the chart, per tab
+const state = { data: null, tab: null, horizon: null, hidden: {} };   // tab: a horizon or "more"; hidden: competitors taken off the chart, per horizon
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -48,8 +48,10 @@ function renderStatus() {
     : `${block} · ${ago(tip.seen_at)}`;
 }
 
+const views = () => [...state.data.tabs, { id: "more", label: "Details" }];
+
 function renderTabs() {
-  $("tabs").replaceChildren(...state.data.tabs.map((t) => {
+  $("tabs").replaceChildren(...views().map((t) => {
     const on = t.id === state.tab;
     const b = el("button", { type: "button", role: "tab", id: `tab-${t.id}`, tabIndex: on ? 0 : -1 }, t.label);
     b.setAttribute("aria-selected", on);
@@ -58,7 +60,7 @@ function renderTabs() {
     b.onkeydown = (e) => {
       const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
       if (!step) return;
-      const all = state.data.tabs;
+      const all = views();
       select(all[(all.indexOf(t) + step + all.length) % all.length].id);
       $(`tab-${state.tab}`).focus();
     };
@@ -67,8 +69,48 @@ function renderTabs() {
   $("panel").setAttribute("aria-labelledby", `tab-${state.tab}`);
 }
 
+const DOTS = 24;
+
+// The main view: what to pay, and how we and the logged services did on the same blocks.
+function renderPay(tab) {
+  const { tx_vsize, since } = state.data;
+  const ours = tab.services.find((s) => s.ours);
+  $("ask").textContent = tab.k === 1 ? "To get into the next block, pay" : `To get in within the next ${tab.k} blocks, pay`;
+  $("hero").textContent = rate(ours.quote);
+  $("typical").textContent = ours.quote == null ? "" : `About ${whole(ours.quote * tx_vsize)} sats for a typical payment`;
+
+  const need = tab.history.needed.slice(-DOTS);
+  const head = el("div", { className: "head" }, el("span"), el("span", { className: "num" }, "Got in"),
+    el("span", { className: "num" }, "Avg cost", el("small", {}, "sats")), el("span", { className: "num" }, "Ours costs"));
+  const rows = tab.services.filter((s) => s.scored && tab.history.bids[s.id]).map((s) => {
+    const bids = tab.history.bids[s.id].slice(-DOTS);
+    const got = bids.filter((v, i) => v >= need[i]).length;
+    const dots = el("span", { className: "dots", role: "img", "aria-label": `Got in ${got} of the last ${bids.length} blocks` },
+      ...bids.map((v, i) => el("i", { className: v >= need[i] ? "in" : "out" })));
+    const diff = Math.round(100 * (ours.avg_cost / s.avg_cost - 1));
+    const vs = s.ours ? "" : diff === 0 ? "the same" : `${Math.abs(diff)}% ${diff < 0 ? "less" : "more"}`;
+    return el("div", { className: s.ours ? "row ours" : "row" }, el("span", {}, s.name),
+      el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, whole(s.avg_cost)),
+      el("span", { className: "num" }, vs), dots);
+  });
+  $("record").replaceChildren(head, ...rows);
+  $("record-note").textContent = `Got in and avg cost: the same ${whole(ours.scored)} blocks since ${day(since)}, for a ${tx_vsize} vB payment.`;
+
+  const rest = tab.services.filter((s) => !s.scored && s.quote != null);
+  $("unscored").textContent = rest.length
+    ? `Also quoting now, not scored yet: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
+}
+
+function renderHorizons() {
+  $("horizons").replaceChildren(...state.data.tabs.map((t) => {
+    const b = el("button", { type: "button" }, t.label);
+    b.setAttribute("aria-pressed", t.id === state.horizon);
+    b.onclick = () => { state.horizon = t.id; render(); };
+    return b;
+  }));
+}
+
 function renderServices(tab) {
-  $("hero").textContent = rate(tab.services.find((s) => s.ours).quote);
   $("services").replaceChildren(...tab.services.map((s) => {
     const name = el("th", { scope: "row" }, s.name, el("span", {}, s.detail));
     const row = el("tr", { className: s.ours ? "ours" : "" }, name, el("td", { className: "num" }, rate(s.quote)));
@@ -228,10 +270,11 @@ function renderChart(tab) {
       ...[...series].reverse().map((s) => cell(s.v[i], i)))).reverse()));
 }
 
-const currentTab = () => state.data.tabs.find((t) => t.id === state.tab);
+const currentTab = () => state.data.tabs.find((t) => t.id === state.horizon);
 
 function select(id) {
   state.tab = id;
+  if (id !== "more") state.horizon = id;
   history.replaceState(null, "", `#${id}`);
   render();
 }
@@ -239,8 +282,14 @@ function select(id) {
 function render() {
   renderStatus();
   renderTabs();
-  renderChart(currentTab());
-  renderServices(currentTab());
+  const more = state.tab === "more";
+  $("pay").hidden = more;
+  $("more").hidden = !more;
+  if (more) {
+    renderHorizons();
+    renderChart(currentTab());
+    renderServices(currentTab());
+  } else renderPay(currentTab());
 }
 
 // A new block redraws the board; otherwise only the "min ago" moves. A failed check keeps what is shown.
@@ -259,12 +308,13 @@ async function refresh() {
 try {
   state.data = await load();
   const wanted = location.hash.slice(1);
-  state.tab = (state.data.tabs.find((t) => t.id === wanted) ?? state.data.tabs[0]).id;
+  state.tab = (views().find((t) => t.id === wanted) ?? views()[0]).id;
+  state.horizon = state.tab === "more" ? state.data.tabs[0].id : state.tab;
   $("board").hidden = false;
   render();
   let width = $("chart").clientWidth;
   addEventListener("resize", () => {
-    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; renderChart(currentTab()); }
+    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; if (state.tab === "more") renderChart(currentTab()); }
   });
   addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
   if (!state.data.sample) setInterval(refresh, REFRESH_MS);

@@ -71,6 +71,30 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hero { font-size: 56px; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; }
 .hero small { font-size: 18px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
+#typical { margin-top: 4px; }
+
+/* our record next to the logged services: one dot per block */
+.record { display: grid; grid-template-columns: 1fr 5rem 5.5rem 7.5rem; }
+.record > div { display: contents; }
+.record .head span { align-self: end; padding-bottom: 8px; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.record .head small { display: block; font-size: 12px; }
+.record .row > span { padding-top: 14px; }
+.record .ours > span { font-weight: 600; }
+.record .dots { grid-column: 1 / -1; display: flex; gap: 5px; padding: 8px 0 14px; border-bottom: 1px solid var(--line); }
+.dots i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--axis); }
+.dots i.out { background: var(--bad); }
+.ours .dots i.in { background: var(--good); }
+.key-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }
+.key-line span { display: inline-flex; align-items: center; gap: 5px; }
+.key.other { width: 7px; height: 7px; border-radius: 50%; background: var(--axis); }
+.key.late-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+#record-note, #unscored { margin-top: 8px; }
+
+/* the details view's next block / within 3 blocks switch */
+.switch { display: inline-flex; margin-top: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; }
+.switch button { padding: 4px 12px; border-radius: 4px; font-size: 14px; color: var(--muted); }
+.switch button[aria-pressed="true"] { background: var(--zone); color: var(--ink); }
+
 /* the services */
 table { width: 100%; border-collapse: collapse; }
 th { font-size: 14px; font-weight: 400; color: var(--muted); text-align: left; vertical-align: bottom; }
@@ -156,4 +180,6 @@ summary { cursor: pointer; width: fit-content; }
   .services th:last-child, .services td:last-child { padding-right: 8px; }
   .services tbody th { font-size: 15px; }
   #scored { padding-left: 4px; }
+  .record { grid-template-columns: 1fr 3.75rem 4.5rem 5.75rem; font-size: 15px; }
+  .dots { gap: 4px; }
 }
