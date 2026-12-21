@@ -80,13 +80,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .record .head small { display: block; font-size: 12px; }
 .record .row > span { padding-top: 14px; }
 .record .ours > span { font-weight: 600; }
-.record .dots { grid-column: 1 / -1; display: flex; gap: 5px; padding: 8px 0 14px; border-bottom: 1px solid var(--line); }
-.dots i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--axis); }
+.record .row small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.record .group > span:not(.trail) { padding-top: 32px; }
+.record .trail { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 0 14px; border-bottom: 1px solid var(--line); }
+.dots { display: flex; gap: 5px; }
+.record .count { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dots i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
 .dots i.out { background: var(--bad); }
-.ours .dots i.in { background: var(--good); }
+.dots i.at { outline: 2px solid var(--ink); outline-offset: 2px; }
+.dots:focus-visible { outline-offset: 4px; }
 .key-line { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 12px; }
 .key-line span { display: inline-flex; align-items: center; gap: 5px; }
-.key.other { width: 7px; height: 7px; border-radius: 50%; background: var(--axis); }
 .key.late-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
 #record-note, #unscored { margin-top: 8px; }
 
@@ -167,6 +171,8 @@ summary { cursor: pointer; width: fit-content; }
 }
 .tip p { display: flex; align-items: center; gap: 6px; }
 .tip b { margin-left: auto; padding-left: 16px; font-variant-numeric: tabular-nums; }
+.tip .over { min-width: 3.4em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tip .best { font-size: 11px; color: var(--good); border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; line-height: 1.4; }
 
 .notes { max-width: 60ch; }
 .notes p { margin-top: 8px; color: var(--muted); font-size: 14px; }
@@ -181,5 +187,7 @@ summary { cursor: pointer; width: fit-content; }
   .services tbody th { font-size: 15px; }
   #scored { padding-left: 4px; }
   .record { grid-template-columns: 1fr 3.75rem 4.5rem 5.75rem; font-size: 15px; }
-  .dots { gap: 4px; }
+  .dots { gap: 3px; }
+  .dots i { width: 7px; height: 7px; }
+  .record .trail { flex-wrap: wrap; gap: 4px 10px; }
 }

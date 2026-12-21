@@ -26,16 +26,19 @@ TX_VSIZE = 140
 CHART_BLOCKS = 72
 
 OURS = "Our model"
+# (id, name, contestant, detail, against): each service is compared with the bid of ours that was tuned against it.
+# The first of ours is the tab's headline bid.
 TABS = [
     {"id": "next", "label": "Next block", "k": 1, "logged": [
-        ("ours", OURS, "final/h1-vs-fastestFee", "retrained every 6 hours"),
-        ("mempool", "mempool.space", "mempool.space/fastestFee", "fastestFee"),
-        ("core", "Bitcoin Core", "bitcoin-core/target-2", "1-block target, via Blockstream"),
+        ("ours", OURS, "final/h1-vs-fastestFee", "retrained every 6 hours", None),
+        ("mempool", "mempool.space", "mempool.space/fastestFee", "fastestFee", "ours"),
+        ("core", "Bitcoin Core", "bitcoin-core/target-2", "1-block target, via Blockstream", "ours"),
     ]},
     {"id": "three", "label": "Within 3 blocks", "k": 3, "logged": [
-        ("ours", OURS, "final/h3-vs-core3", "retrained every 6 hours"),
-        ("mempool", "mempool.space", "mempool.space/halfHourFee", "halfHourFee"),
-        ("core", "Bitcoin Core", "bitcoin-core/target-3", "3-block target, via Blockstream"),
+        ("ours", OURS, "final/h3-vs-core3", "tuned against Bitcoin Core", None),
+        ("ours-mempool", OURS, "final/h3-vs-halfHourFee", "tuned against mempool.space", None),
+        ("mempool", "mempool.space", "mempool.space/halfHourFee", "halfHourFee", "ours-mempool"),
+        ("core", "Bitcoin Core", "bitcoin-core/target-3", "3-block target, via Blockstream", "ours"),
     ]},
 ]
 
@@ -82,16 +85,17 @@ def build(con, sample):
         bids = {sid: dict(con.execute(
             "select b.tip_height, b.bid_feerate from bids b join blocks on height = b.tip_height"
             " where contestant = ? and status = 'on_time' and first_seen >= ?", (contestant, RACE_START)))
-            for sid, _, contestant, _ in tab["logged"]}
+            for sid, _, contestant, _, _ in tab["logged"]}
         lowest = {h: min(threshold[j] for j in range(h + 1, h + k + 1)) for h in range(min(bids["ours"]), tip)
                   if all(j in threshold and math.isfinite(threshold[j]) for j in range(h + 1, h + k + 1))}
         common = [h for h in sorted(lowest) if all(h in b for b in bids.values())]
         services = []
-        for sid, name, _, detail in tab["logged"]:
+        for sid, name, _, detail, against in tab["logged"]:
             b = bids[sid]
-            services.append({"id": sid, "name": name, "detail": detail, "ours": sid == "ours", "quote": b.get(tip),
+            services.append({"id": sid, "name": name, "detail": detail, "ours": against is None, "quote": b.get(tip),
                              "scored": len(common), "on_time": sum(b[h] >= lowest[h] for h in common),
-                             "avg_cost": sum(b[h] for h in common) * TX_VSIZE / len(common)})
+                             "avg_cost": sum(b[h] for h in common) * TX_VSIZE / len(common)}
+                            | ({"against": against} if against else {}))
         services += [{"id": s, "name": n, "detail": d, "ours": False, "quote": q, "scored": 0, "on_time": 0, "avg_cost": None}
                      for t, s, n, d, q in extra if t == tab["id"]]
         shown = common[-CHART_BLOCKS:]

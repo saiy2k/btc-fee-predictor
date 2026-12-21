@@ -80,25 +80,94 @@ function renderPay(tab) {
   $("typical").textContent = ours.quote == null ? "" : `About ${whole(ours.quote * tx_vsize)} sats for a typical payment`;
 
   const need = tab.history.needed.slice(-DOTS);
-  const head = el("div", { className: "head" }, el("span"), el("span", { className: "num" }, "Got in"),
+  const short = new Date(since * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const head = el("div", { className: "head" }, el("span"), el("span", { className: "num" }, "Got in", el("small", {}, `since ${short}`)),
     el("span", { className: "num" }, "Avg cost", el("small", {}, "sats")), el("span", { className: "num" }, "Ours costs"));
-  const rows = tab.services.filter((s) => s.scored && tab.history.bids[s.id]).map((s) => {
+  // Each of our bids, followed by the services it was tuned against (docs/beat-mempool-core-log.md).
+  const scored = tab.services.filter((s) => s.scored && tab.history.bids[s.id]);
+  const mine = scored.filter((s) => s.ours);
+  const match = (s) => mine.find((o) => o.id === s.against) ?? ours;
+  const order = mine.flatMap((o) => [o, ...scored.filter((s) => !s.ours && match(s) === o)]);
+  const rows = order.map((s) => {
     const bids = tab.history.bids[s.id].slice(-DOTS);
     const got = bids.filter((v, i) => v >= need[i]).length;
-    const dots = el("span", { className: "dots", role: "img", "aria-label": `Got in ${got} of the last ${bids.length} blocks` },
-      ...bids.map((v, i) => el("i", { className: v >= need[i] ? "in" : "out" })));
-    const diff = Math.round(100 * (ours.avg_cost / s.avg_cost - 1));
+    const dots = el("span", { className: "trail" },
+      el("span", { className: "dots", role: "img", tabIndex: 0,
+        "aria-label": `Got in ${got} of the last ${bids.length} blocks. Arrow keys step through the blocks.` },
+        ...bids.map((v, i) => el("i", { className: v >= need[i] ? "in" : "out" }))),
+      el("span", { className: "count", ariaHidden: "true" }, `${got} of last ${bids.length}`));
+    const diff = Math.round(100 * (match(s).avg_cost / s.avg_cost - 1));
     const vs = s.ours ? "" : diff === 0 ? "the same" : `${Math.abs(diff)}% ${diff < 0 ? "less" : "more"}`;
-    return el("div", { className: s.ours ? "row ours" : "row" }, el("span", {}, s.name),
+    const name = el("span", {}, s.name, ...(s.ours && mine.length > 1 ? [el("small", {}, s.detail)] : []));
+    const cls = s.ours ? (s === mine[0] ? "row ours" : "row ours group") : "row";
+    return el("div", { className: cls }, name,
       el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, whole(s.avg_cost)),
       el("span", { className: "num" }, vs), dots);
   });
   $("record").replaceChildren(head, ...rows);
+  blockReadout(tab, order, need);
   $("record-note").textContent = `Got in and avg cost: the same ${whole(ours.scored)} blocks since ${day(since)}, for a ${tx_vsize} vB payment.`;
 
   const rest = tab.services.filter((s) => !s.scored && s.quote != null);
   $("unscored").textContent = rest.length
     ? `Also quoting now, not scored yet: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
+}
+
+// Hover, tap or arrow keys on any row of dots: the same block is marked in every row, and the tip lists each bid.
+function blockReadout(tab, order, need) {
+  const tips = tab.history.tips.slice(-DOTS), last = need.length - 1;
+  const bids = order.map((s) => tab.history.bids[s.id].slice(-DOTS));
+  const several = order.filter((s) => s.ours).length > 1;
+  const label = (s) => (s.ours && several ? `${s.name}, ${s.detail.replace("tuned against", "vs")}` : s.name);
+  const mark = (ok) => el("i", { className: `key ${ok ? "ok" : "late-dot"}` });
+  const rows = [...$("record").querySelectorAll(".dots")];
+  let at = null;
+  const hide = () => {
+    at = null;
+    $("tip").hidden = true;
+    rows.forEach((d) => d.querySelector(".at")?.classList.remove("at"));
+  };
+  const show = (i, dots) => {
+    at = Math.max(0, Math.min(last, i));
+    rows.forEach((d) => [...d.children].forEach((dot, j) => dot.classList.toggle("at", j === at)));
+    const first = tips[at] + 1;
+    const tip = $("tip");
+    // Bids that got in show how much they paid over the price; the lowest of them is marked "cheapest".
+    const ins = bids.map((b) => b[at]).filter((v) => v >= need[at]);
+    const best = ins.length ? Math.min(...ins) : null;
+    const over = (v) => el("span", { className: "over" }, v >= need[at] ? `+${rate(v - need[at])}` : "");
+    tip.replaceChildren(
+      el("p", { className: "muted" }, tab.k === 1 ? `Block ${whole(first)}` : `Blocks ${whole(first)} to ${whole(first + tab.k - 1)}`),
+      el("p", {}, tab.k === 1 ? "Price that got in" : "Lowest price that got in", el("b", {}, rate(need[at])),
+        el("span", { className: "over" }, "over")),
+      ...order.map((s, r) => {
+        const v = bids[r][at];
+        return el("p", {}, mark(v >= need[at]), label(s), ...(v === best ? [el("span", { className: "best" }, "cheapest")] : []),
+          el("b", {}, rate(v)), over(v));
+      }));
+    tip.hidden = false;
+    const dot = dots.children[at].getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const right = dot.right + 12 + w <= innerWidth - 8;
+    tip.style.left = `${Math.max(8, right ? dot.right + 12 : dot.left - 12 - w)}px`;
+    tip.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, dot.top - h / 2))}px`;
+  };
+  const nearest = (e, dots) => {
+    const a = dots.children[0].getBoundingClientRect(), b = dots.children[1]?.getBoundingClientRect();
+    return Math.round((e.clientX - a.left - a.width / 2) / (b ? b.left - a.left : 1));
+  };
+  rows.forEach((dots) => {
+    const trail = dots.parentElement;
+    trail.onpointermove = trail.onpointerdown = (e) => show(nearest(e, dots), dots);
+    dots.onfocus = () => show(at ?? last, dots);
+    dots.onblur = hide;
+    dots.onkeydown = (e) => {
+      const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (move) { e.preventDefault(); show((at ?? last) + move, dots); }
+      if (e.key === "Escape") hide();
+    };
+  });
+  $("record").onpointerleave = hide;
+  hide();
 }
 
 function renderHorizons() {
