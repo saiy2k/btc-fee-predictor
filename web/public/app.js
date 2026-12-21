@@ -1,11 +1,16 @@
 // The fee board. Everything on the page comes from one object, the shape of data/sample.json.
 
 // The only place that knows where the data comes from: later this reads Firestore's board/latest.
+// data/board.json is written by web/tools/board.py from the live bid log; without it, the sample.
 async function load() {
-  const r = await fetch("data/sample.json");
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+  for (const file of ["data/board.json", "data/sample.json"]) {
+    const r = await fetch(file, { cache: "no-cache" });
+    if (r.ok) return r.json();
+    if (r.status !== 404) throw new Error(`${file}: HTTP ${r.status}`);
+  }
+  throw new Error("no fee data");
 }
+const REFRESH_MS = 30_000;
 
 const $ = (id) => document.getElementById(id);
 const state = { data: null, tab: null, hidden: {} };   // hidden: competitors taken off the chart, per tab
@@ -238,6 +243,19 @@ function render() {
   renderServices(currentTab());
 }
 
+// A new block redraws the board; otherwise only the "min ago" moves. A failed check keeps what is shown.
+async function refresh() {
+  try {
+    const data = await load();
+    if (data.generated_at === state.data.generated_at) return renderStatus();
+    state.data = data;
+    render();
+  } catch (e) {
+    console.warn(e);
+    renderStatus();
+  }
+}
+
 try {
   state.data = await load();
   const wanted = location.hash.slice(1);
@@ -249,6 +267,7 @@ try {
     if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; renderChart(currentTab()); }
   });
   addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
+  if (!state.data.sample) setInterval(refresh, REFRESH_MS);
 } catch (e) {
   console.error(e);
   $("board").hidden = true;

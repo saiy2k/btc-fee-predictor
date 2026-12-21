@@ -1,21 +1,26 @@
-"""Write web/public/data/sample.json: one real moment from the race's bid log, for the page template.
+"""Write the fee board the page shows, from the collector's bid log.
 
-    python3 web/tools/make_sample.py <path to bids.sqlite>
+    python3 web/tools/board.py [bids.sqlite]           # web/public/data/board.json, once
+    python3 web/tools/board.py [bids.sqlite] --watch   # again at every new block
+    python3 web/tools/board.py [bids.sqlite] --sample  # web/public/data/sample.json, the page's fallback
 
-Reads the log read-only. On-time rates and costs cover the race so far (since 18 Dec 2026 07:00 UTC), on the
+Reads the log read-only. On-time rates and costs cover the time since 18 Dec 2026 07:00 UTC, on the
 blocks every scored service of a tab has an outcome for. Services the collector does not log yet get the quote
 they give right now and no score. The file has the shape the live backend will publish (docs/webapp-plan.md).
 """
 
+import argparse
 import json
 import math
+import os
 import sqlite3
-import sys
 import time
 import urllib.request
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "public" / "data" / "sample.json"
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "web" / "public" / "data"
+POLL_SECONDS = 10
 RACE_START = 1797577200
 TX_VSIZE = 140
 CHART_BLOCKS = 72
@@ -65,12 +70,11 @@ def unlogged():
     ]
 
 
-def main(db):
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+def build(con, sample):
     threshold = {h: t for h, t in con.execute(
         "select height, threshold from blocks where fee_source != 'summary-raw' and threshold is not null")}
-    tip = con.execute("select max(tip_height) from bids where contestant = 'final/h3-vs-core3'").fetchone()[0]
-    seen = con.execute("select first_seen from blocks where height = ?", (tip,)).fetchone()[0]
+    tip = latest(con)
+    seen = con.execute("select coalesce(first_seen, timestamp) from blocks where height = ?", (tip,)).fetchone()[0]
     extra = unlogged()
     tabs = []
     for tab in TABS:
@@ -94,13 +98,43 @@ def main(db):
         tabs.append({"id": tab["id"], "label": tab["label"], "k": k, "services": services, "history": {
             "tips": shown, "needed": [round(lowest[h], 4) for h in shown],
             "bids": {sid: [round(b[h], 4) for h in shown] for sid, b in bids.items()}}})
-    OUT.write_text(json.dumps({"sample": True, "generated_at": int(time.time()), "tx_vsize": TX_VSIZE, "since": RACE_START,
-                               "tip": {"height": tip, "seen_at": int(seen)}, "tabs": tabs}, indent=1) + "\n")
-    for t in tabs:
-        print(t["label"], t["services"][0]["scored"], "blocks")
+    return {"sample": sample, "generated_at": int(time.time()), "tx_vsize": TX_VSIZE, "since": RACE_START,
+            "tip": {"height": tip, "seen_at": int(seen)}, "tabs": tabs}
+
+
+def latest(con):
+    """The newest block our model has bid on."""
+    return con.execute("select max(tip_height) from bids where contestant = 'final/h3-vs-core3'").fetchone()[0]
+
+
+def write(board, out):
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(board, indent=1) + "\n")
+    os.replace(tmp, out)    # the page never reads a half-written file
+    print(time.strftime("%H:%M:%S"), "block", board["tip"]["height"], "->", out.relative_to(ROOT))
+    for t in board["tabs"]:
+        print(" ", t["label"], t["services"][0]["scored"], "blocks")
         for s in t["services"]:
-            print(f"  {s['name']:15} {s['quote']} on time {s['on_time']}/{s['scored']} cost {s['avg_cost'] and round(s['avg_cost'],1)}")
+            print(f"    {s['name']:15} {s['quote']} on time {s['on_time']}/{s['scored']} cost {s['avg_cost'] and round(s['avg_cost'],1)}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("db", nargs="?", default=ROOT / "live" / "bids.sqlite", type=Path)
+    p.add_argument("--watch", action="store_true", help="rewrite the board at every new block")
+    p.add_argument("--sample", action="store_true", help="write sample.json instead of board.json")
+    a = p.parse_args()
+    out = DATA / ("sample.json" if a.sample else "board.json")
+    con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    done = None
+    while True:
+        if (tip := latest(con)) != done:
+            write(build(con, a.sample), out)
+            done = tip
+        if not a.watch:
+            return
+        time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main()
