@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoin fees, compared</title>
+<meta name="description" content="What each Bitcoin fee service asks right now, how often each has been on time, and how our model compares.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23257de0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Bitcoin fees, compared</h1>
+    <p id="status" class="muted" role="status">Loading…</p>
+  </header>
+
+  <div id="board" hidden>
+    <div id="tabs" class="tabs" role="tablist" aria-label="How soon"></div>
+
+    <div id="panel" role="tabpanel" tabindex="-1">
+      <section class="now">
+        <p class="muted">Our model says</p>
+        <p class="hero"><span id="hero"></span> <small>sat/vB</small></p>
+      </section>
+
+      <section class="plot">
+        <h2 id="chart-title" class="muted"></h2>
+        <div id="legend" class="legend"></div>
+        <div id="chart" class="chart"></div>
+        <details>
+          <summary>Show as a table</summary>
+          <div class="scroll"><table id="chart-table" class="plain"></table></div>
+        </details>
+      </section>
+
+      <section>
+        <h2>All services</h2>
+        <table class="services">
+          <thead>
+            <tr>
+              <th scope="col">Service</th>
+              <th scope="col" class="num">Quote<span>sat/vB</span></th>
+              <th scope="col" class="num">On time<span>of blocks</span></th>
+              <th scope="col" class="num">Avg cost<span>sats</span></th>
+            </tr>
+          </thead>
+          <tbody id="services"></tbody>
+        </table>
+        <p id="scored" class="muted small"></p>
+      </section>
+
+      <section class="notes">
+        <h2>How it’s scored</h2>
+        <p id="rule"></p>
+        <p>The entry price is the feerate that about 90% of a block’s transactions paid or beat. It’s an estimate from block data, not a test with real transactions. Cost is for a typical 140 vB transaction.</p>
+        <p>Our model uses mempool.space’s data and quotes among its inputs.</p>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="tip" class="tip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

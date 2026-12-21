@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chart styles: pick one</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .gallery-intro { margin-top: 8px; color: var(--muted); }
+  .option { margin-top: 56px; }
+  .option h2 { font-size: 18px; }
+  .option h2 b { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 600; }
+  .option > p { margin-top: 4px; color: var(--muted); font-size: 14px; }
+  .option .legend { margin-top: 12px; }
+  .option svg { display: block; width: 100%; margin-top: 12px; overflow: visible; }
+  .option svg text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .option svg text.end { font-size: 13px; font-weight: 600; fill: var(--ink); }
+  .night { margin-top: 12px; padding: 20px 20px 12px; border-radius: 14px; background: #0e1116; color: #e8eaed; }
+  .night .legend { margin-top: 0; color: #9aa0a6; }
+  .night svg text { fill: #80868b; }
+  .night svg text.end { fill: #ffffff; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Chart styles: pick one</h1>
+    <p class="gallery-intro">The same sample data drawn five ways. Our model is the blue line in each; the other services are warm colours.</p>
+  </header>
+  <div id="tabs" class="tabs" role="tablist" aria-label="How soon"></div>
+  <div id="options"></div>
+</main>
+<script type="module" src="designs.js"></script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+// The fee board. Everything on the page comes from one object, the shape of data/sample.json.
+
+// The only place that knows where the data comes from: later this reads Firestore's board/latest.
+async function load() {
+  const r = await fetch("data/sample.json");
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+const $ = (id) => document.getElementById(id);
+const state = { data: null, tab: null, hidden: {} };   // hidden: competitors taken off the chart, per tab
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k in node ? (node[k] = v) : node.setAttribute(k, v);
+  node.append(...children);
+  return node;
+}
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+const rate = (v) => (v == null ? "–" : v.toFixed(2));
+const whole = (v) => Math.round(v).toLocaleString("en");
+const percent = (s) => `${Math.round((100 * s.on_time) / s.scored)}%`;
+const day = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+const clock = (t) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+
+function ago(t) {
+  const min = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
+  if (min < 1) return "just now";
+  if (min < 120) return `${min} min ago`;
+  return `${Math.round(min / 60)} hours ago`;
+}
+
+function renderStatus() {
+  const { tip, sample } = state.data;
+  const block = `Block ${tip.height.toLocaleString("en")}`;
+  $("status").textContent = sample
+    ? `Sample data from ${day(tip.seen_at)}, ${clock(tip.seen_at)} UTC · ${block}`
+    : `${block} · ${ago(tip.seen_at)}`;
+}
+
+function renderTabs() {
+  $("tabs").replaceChildren(...state.data.tabs.map((t) => {
+    const on = t.id === state.tab;
+    const b = el("button", { type: "button", role: "tab", id: `tab-${t.id}`, tabIndex: on ? 0 : -1 }, t.label);
+    b.setAttribute("aria-selected", on);
+    b.setAttribute("aria-controls", "panel");
+    b.onclick = () => select(t.id);
+    b.onkeydown = (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      const all = state.data.tabs;
+      select(all[(all.indexOf(t) + step + all.length) % all.length].id);
+      $(`tab-${state.tab}`).focus();
+    };
+    return b;
+  }));
+  $("panel").setAttribute("aria-labelledby", `tab-${state.tab}`);
+}
+
+function renderServices(tab) {
+  $("hero").textContent = rate(tab.services.find((s) => s.ours).quote);
+  $("services").replaceChildren(...tab.services.map((s) => {
+    const name = el("th", { scope: "row" }, s.name, el("span", {}, s.detail));
+    const row = el("tr", { className: s.ours ? "ours" : "" }, name, el("td", { className: "num" }, rate(s.quote)));
+    if (s.scored) row.append(el("td", { className: "num" }, percent(s)), el("td", { className: "num" }, whole(s.avg_cost)));
+    else row.append(el("td", { className: "num none", colSpan: 2 }, "Not scored yet"));
+    return row;
+  }));
+  const n = tab.services.find((s) => s.ours).scored;
+  $("scored").textContent = `Scored on the same ${whole(n)} blocks since ${day(state.data.since)}.`;
+  $("rule").textContent = "Every service is asked right after a block arrives. " + (tab.k === 1
+    ? "Its quote is on time if it was at least the entry price of the next block."
+    : `Its quote is on time if it was at least the entry price of one of the next ${tab.k} blocks.`);
+}
+
+function renderChart(tab) {
+  const ours = tab.services.find((s) => s.ours);
+  // Competitors in the table's order, so a service keeps its colour whatever the numbers do.
+  const rivals = tab.services.filter((s) => !s.ours && tab.history.bids[s.id]).map((s, i) => ({ ...s, color: `--rival-${i + 1}` }));
+  const hidden = (state.hidden[tab.id] ??= new Set());
+
+  // About 14px per block, at most 48 blocks: room to breathe between the dots.
+  const W = $("chart").clientWidth, narrow = W < 520;
+  const H = narrow ? 280 : 320, left = 30, right = 40, top = 20, bottom = 48;
+  const n = Math.min(tab.history.tips.length, 48, Math.floor((W - left - right) / (narrow ? 12 : 14)));
+  // The last column is now: everyone's current quote, before its block's entry price is known.
+  const cut = (v) => v.slice(-(n - 1));
+  const tips = [...cut(tab.history.tips), state.data.tip.height], need = [...cut(tab.history.needed), NaN];
+  const series = [...rivals, ours].map((s) => ({ ...s, v: [...cut(tab.history.bids[s.id]), s.quote] }));
+  const mine = series.at(-1);
+  const late = (v, i) => v < need[i];   // false while the entry price is unknown
+  $("chart-title").textContent = `Last ${n - 1} blocks and now`;
+
+  const key = (cls, color) => { const k = el("i", { className: `key ${cls}` }); if (color) k.style.color = `var(${color})`; return k; };
+  const focus = (id) => {   // one competitor stands out while its legend entry is hovered or focused
+    $("chart").classList.toggle("focus", !!id);
+    $("chart").querySelectorAll(".series").forEach((g) => g.classList.toggle("on", g.dataset.id === id));
+  };
+  $("legend").replaceChildren(
+    el("span", {}, key("line thick", "--ours"), ours.name),
+    ...rivals.map((s) => {
+      const b = el("button", { type: "button", title: `Show or hide ${s.name}` }, key("line", s.color), s.name);
+      b.dataset.id = s.id;
+      b.setAttribute("aria-pressed", !hidden.has(s.id));
+      b.onclick = () => {
+        hidden.has(s.id) ? hidden.delete(s.id) : hidden.add(s.id);
+        renderChart(tab);
+        if (document.activeElement === document.body) $("legend").querySelector(`[data-id="${s.id}"]`).focus();
+      };
+      b.onpointerenter = b.onfocus = () => !hidden.has(s.id) && focus(s.id);
+      b.onpointerleave = b.onblur = () => focus(null);
+      return b;
+    }),
+    el("span", {}, key("ok"), "On time"),
+    el("span", {}, key("miss"), "Too low"),
+    el("span", {}, key("zone"), tab.k === 1 ? "Entry price" : `Lowest entry price of the next ${tab.k}`));
+
+  // Log scale: entry prices jump between about 0.1 and 1 sat/vB, and both levels matter.
+  const all = [...need.filter(Number.isFinite), ...mine.v, ...series.filter((s) => !hidden.has(s.id)).flatMap((s) => s.v)].filter((v) => v > 0);
+  const lo = Math.log(Math.min(...all) * 0.8), hi = Math.log(Math.max(...all) * 1.2);
+  const step = (W - left - right) / n;
+  const x = (i) => left + step * (i + 0.5);
+  const y = (v) => top + (H - top - bottom) * (1 - (Math.log(v) - lo) / (hi - lo));
+  const base = H - bottom;
+  // A step line with softly rounded corners: one level per block, held until the next.
+  const stairs = (vals) => {
+    let d = `M${left},${y(vals[0])}`;
+    vals.forEach((v, i) => {
+      const edge = left + step * (i + 1), here = y(v);
+      if (i === vals.length - 1) { d += `H${edge}`; return; }
+      const next = y(vals[i + 1]), dy = next - here;
+      if (Math.abs(dy) < 0.5) return;
+      const r = Math.min(3, Math.abs(dy) / 2, step / 2), sy = Math.sign(dy);
+      d += `H${edge - r}Q${edge},${here} ${edge},${here + sy * r}V${next - sy * r}Q${edge},${next} ${edge + r},${next}`;
+    });
+    return d;
+  };
+
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", tabindex: 0,
+    "aria-label": `${ours.name} and ${rivals.map((s) => s.name).join(", ")} against the entry price, last ${n} blocks, in sat/vB. Arrow keys step through the blocks; the table below the chart has the same numbers.` });
+  const text = (x, y, s, attrs = {}) => { const t = svg("text", { x, y, ...attrs }); t.textContent = s; root.append(t); };
+  for (const v of [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].filter((v) => Math.log(v) > lo && Math.log(v) < hi)) {
+    root.append(svg("line", { class: "grid", x1: left, x2: W - right, y1: y(v), y2: y(v) }));
+    text(left - 10, y(v) + 4, v, { "text-anchor": "end" });
+  }
+  text(left - 10, top - 8, "sat/vB", { "text-anchor": "start", x: 0 });
+  const band = svg("rect", { class: "band", y: top - 4, height: base - top + 4, width: step, rx: 3, visibility: "hidden" });
+  root.append(band);
+  const path = stairs(need.slice(0, -1));
+  root.append(svg("path", { class: "zone-fill", d: `${path}V${base}H${left}Z` }));
+  root.append(svg("path", { class: "zone-line", d: path }));
+  text(left, H - 8, `Block ${whole(tips[0] + 1)}`);
+  root.append(svg("line", { class: "grid", x1: left + step * (n - 1), x2: left + step * (n - 1), y1: top, y2: base }));
+  text(x(n - 1), H - 8, "Now", { "text-anchor": "middle", class: "end-x" });
+  for (const s of series.slice(0, -1).filter((s) => !hidden.has(s.id))) {
+    const g = svg("g", { class: "series rival", "data-id": s.id });
+    g.append(svg("path", { d: stairs(s.v), stroke: `var(${s.color})` }));
+    root.append(g);
+  }
+  const g = svg("g", { class: "series ours", "data-id": ours.id });
+  g.append(svg("path", { d: stairs(mine.v) }));
+  mine.v.forEach((v, i) => late(v, i) && g.append(svg("circle", { class: "late", cx: x(i), cy: y(v), r: 3.5 })));
+  root.append(g);
+  // One mark per block under the plot: a green dot when our bid got in, a red cross when it was too low.
+  const row = base + 14, c = 3;
+  const marks = svg("g", { class: "results" });
+  mine.v.slice(0, -1).forEach((v, i) => marks.append(late(v, i)
+    ? svg("path", { class: "miss", d: `M${x(i) - c},${row - c}L${x(i) + c},${row + c}M${x(i) + c},${row - c}L${x(i) - c},${row + c}` })
+    : svg("circle", { class: "ok", cx: x(i), cy: row, r: c })));
+  root.append(marks);
+  // The latest bid is the one that matters now: a larger dot, named with its value.
+  const last = mine.v.at(-1);
+  g.append(svg("circle", { class: "now", cx: x(n - 1), cy: y(last), r: 5.5 }));
+  text(x(n - 1) + 10, y(last) + 4, rate(last), { class: "end" });
+
+  // Hover, touch and arrow keys all show the same readout.
+  let at = null;
+  const show = (i) => {
+    at = Math.min(n - 1, Math.max(0, i));
+    band.setAttribute("x", left + step * at); band.setAttribute("visibility", "visible");
+    const line = (k, name, v) => el("p", {}, k, name + (late(v, at) ? " (too low)" : ""), el("b", {}, rate(v)));
+    const now = at === n - 1;
+    const tip = $("tip");
+    tip.replaceChildren(
+      el("p", { className: "muted" }, now ? "Now: quotes for the coming block" : tab.k === 1 ? `Block ${whole(tips[at] + 1)}`
+        : `Blocks ${whole(tips[at] + 1)} to ${whole(tips[at] + tab.k)}`),
+      el("p", {}, key("zone"), "Entry price", el("b", {}, now ? "not known yet" : rate(need[at]))),
+      line(key("line thick", "--ours"), ours.name, mine.v[at]),
+      ...(now ? [] : [late(mine.v[at], at) ? el("p", { className: "verdict" }, key("miss"), "We bid too low")
+        : el("p", { className: "verdict" }, key("ok"), "We got in")]),
+      ...series.slice(0, -1).filter((s) => !hidden.has(s.id)).map((s) => line(key("line", s.color), s.name, s.v[at])));
+    tip.hidden = false;
+    const box = root.getBoundingClientRect(), px = box.left + x(at), w = tip.offsetWidth;
+    tip.style.left = `${Math.max(8, px + 12 + w > innerWidth - 8 ? px - 12 - w : px + 12)}px`;
+    tip.style.top = `${Math.max(8, box.top + top)}px`;
+  };
+  const hide = () => { at = null; $("tip").hidden = true; band.setAttribute("visibility", "hidden"); };
+  const point = (e) => show(Math.floor((e.clientX - root.getBoundingClientRect().left - left) / step));
+  root.onpointermove = point;
+  root.onpointerdown = point;
+  root.onpointerleave = hide;
+  root.onblur = hide;
+  root.onkeydown = (e) => {
+    const move = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (move) { e.preventDefault(); show(at === null ? n - 1 : at + move); }
+    if (e.key === "Escape") hide();
+  };
+  hide();
+  $("chart").replaceChildren(root);
+  focus(null);
+
+  const cell = (v, i) => el("td", {}, rate(v) + (late(v, i) ? " (too low)" : ""));
+  $("chart-table").replaceChildren(
+    el("thead", {}, el("tr", {}, ...[tab.k === 1 ? "Block" : "First block", "Entry price", ...series.map((s) => s.name).reverse()]
+      .map((h) => el("th", { scope: "col" }, h)))),
+    el("tbody", {}, ...tips.map((h, i) => el("tr", {}, el("td", {}, i === n - 1 ? "Now" : whole(h + 1)),
+      el("td", {}, i === n - 1 ? "not known yet" : rate(need[i])),
+      ...[...series].reverse().map((s) => cell(s.v[i], i)))).reverse()));
+}
+
+const currentTab = () => state.data.tabs.find((t) => t.id === state.tab);
+
+function select(id) {
+  state.tab = id;
+  history.replaceState(null, "", `#${id}`);
+  render();
+}
+
+function render() {
+  renderStatus();
+  renderTabs();
+  renderChart(currentTab());
+  renderServices(currentTab());
+}
+
+try {
+  state.data = await load();
+  const wanted = location.hash.slice(1);
+  state.tab = (state.data.tabs.find((t) => t.id === wanted) ?? state.data.tabs[0]).id;
+  $("board").hidden = false;
+  render();
+  let width = $("chart").clientWidth;
+  addEventListener("resize", () => {
+    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; renderChart(currentTab()); }
+  });
+  addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
+} catch (e) {
+  console.error(e);
+  $("board").hidden = true;
+  $("status").textContent = "The fee data didn’t load. Try reloading the page.";
+}
