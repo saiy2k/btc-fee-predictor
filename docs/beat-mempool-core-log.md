@@ -1154,6 +1154,6 @@ After the verdict, at the user's request:
 - **Merged:** `main` was fast-forwarded to this branch (89 commits). Nothing is pushed.
 - **Moved into the main checkout,** since git does not carry them: the full bid record (44,084 bids, blocks up to 981,039, integrity checked), `models/`, the processed tables and 98 new raw files. Main's older processed tables are kept in `data/processed/before-merge-2026-12-21/`.
 - **Checked:** `uv sync` added the new packages, and all 148 tests pass in the main checkout.
-- **Running again:** the login agents were installed from the main checkout and run there since 09:00 UTC. On start, the collector filled in the seven blocks it had missed (981,040 to 981,046). The next retrain is at 12:20 UTC.
+- **Running again:** the login agents were installed from the main checkout and run there since 09:00 UTC. On start, the collector recorded the seven blocks it had missed (981,040 to 981,046) as a gap. The next retrain is at 12:20 UTC.
 - **Not in main:** the last commit of the 14 December branch (5c8d462, its end-of-run note in `docs/training-log.md`). This branch never had it.
 - **This worktree** is no longer used, and its copies of the data are now stale.
