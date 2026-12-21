@@ -6,19 +6,23 @@ Runs at fixed UTC times (00:20, 06:20, 12:20 and 18:20 with --hours 6). Each run
 (data.refresh, model_a.duel_live, then model_a.stage2_live), so code changes are picked up at the next run. The collector
 reloads a model as soon as its meta.json changes. A failed run is logged and tried again every 15 minutes, while there is
 room before the next slot: on 15 Dec 2026 the 00:20 run failed in a two-hour network outage, and the models would
-otherwise have waited until 06:20.
+otherwise have waited until 06:20. On start, if the live models are older than one slot (the Mac was off or asleep
+through a slot), it retrains at once instead of waiting for the next slot.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
+from pathlib import Path
 from typing import Callable
 
 OFFSET = 20 * 60   # minutes past the slot, so the newest blocks have their effective feerates
 RETRY = 15 * 60    # after a failed run (usually the network), try again this much later
+MODELS = Path(__file__).resolve().parent.parent / "models"
 
 
 def log(msg: str) -> None:
@@ -31,6 +35,19 @@ def next_slot(hours: float, now: float) -> float:
     while t <= now:
         t += step
     return t
+
+
+def last_trained(models: Path = MODELS) -> float:
+    """When the oldest live model was trained (model_a/duel_live.py's meta.json); 0 if there is none or one cannot be read."""
+    metas = sorted(models.glob("cdf_h*/meta.json"))
+    try:
+        return min(json.loads(m.read_text())["trained_at"] for m in metas) if metas else 0.0
+    except (OSError, ValueError, KeyError):
+        return 0.0
+
+
+def stale(hours: float, now: float, trained: float) -> bool:
+    return now - trained > hours * 3600
 
 
 def run_once() -> bool:
@@ -66,13 +83,16 @@ def main() -> None:
     ap.add_argument("--hours", type=float, default=6)
     ap.add_argument("--now", action="store_true", help="also run once right away")
     a = ap.parse_args()
-    first = True
+    trained = last_trained()
+    run_now = a.now or stale(a.hours, time.time(), trained)
+    if run_now and not a.now:
+        log(f"models last trained {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(trained))}, over {a.hours:g} h ago: retraining now")
     while True:
-        if not (first and a.now):
+        if not run_now:
             t = next_slot(a.hours, time.time())
             log(f"next retrain at {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(t))}")
             time.sleep(max(0.0, t - time.time()))
-        first = False
+        run_now = False
         run_slot(a.hours)
 
 
