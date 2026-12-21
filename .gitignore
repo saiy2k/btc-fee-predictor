@@ -6,6 +6,7 @@ data/processed/
 .DS_Store
 .pytest_cache/
 live/collector.log
+live/bids.sqlite
 live/bids.sqlite-shm
 live/bids.sqlite-wal
 logs/
