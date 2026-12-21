@@ -87,12 +87,12 @@ function renderPay(tab) {
   const scored = tab.services.filter((s) => s.scored && tab.history.bids[s.id]);
   const mine = scored.filter((s) => s.ours);
   const match = (s) => mine.find((o) => o.id === s.against) ?? ours;
-  const order = mine.flatMap((o) => [o, ...scored.filter((s) => !s.ours && match(s) === o)]);
-  const rows = order.map((s) => {
+  const groups = mine.map((o) => [o, ...scored.filter((s) => !s.ours && match(s) === o)]);
+  const rows = groups.flatMap((g, gi) => g.map((s) => [s, gi])).map(([s, gi]) => {
     const bids = tab.history.bids[s.id].slice(-DOTS);
     const got = bids.filter((v, i) => v >= need[i]).length;
     const dots = el("span", { className: "trail" },
-      el("span", { className: "dots", role: "img", tabIndex: 0,
+      el("span", { className: "dots", role: "img", tabIndex: 0, "data-group": gi,
         "aria-label": `Got in ${got} of the last ${bids.length} blocks. Arrow keys step through the blocks.` },
         ...bids.map((v, i) => el("i", { className: v >= need[i] ? "in" : "out" }))),
       el("span", { className: "count", ariaHidden: "true" }, `${got} of last ${bids.length}`));
@@ -105,7 +105,7 @@ function renderPay(tab) {
       el("span", { className: "num" }, vs), dots);
   });
   $("record").replaceChildren(head, ...rows);
-  blockReadout(tab, order, need);
+  blockReadout(tab, groups, need);
   $("record-note").textContent = `Got in and avg cost: the same ${whole(ours.scored)} blocks since ${day(since)}, for a ${tx_vsize} vB payment.`;
 
   const rest = tab.services.filter((s) => !s.scored && s.quote != null);
@@ -113,12 +113,10 @@ function renderPay(tab) {
     ? `Also quoting now, not scored yet: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
 }
 
-// Hover, tap or arrow keys on any row of dots: the same block is marked in every row, and the tip lists each bid.
-function blockReadout(tab, order, need) {
+// Hover, tap or arrow keys on a row of dots: the same block is marked in every row of that comparison (one of our
+// bids and the services it was tuned against), and the tip lists their bids.
+function blockReadout(tab, groups, need) {
   const tips = tab.history.tips.slice(-DOTS), last = need.length - 1;
-  const bids = order.map((s) => tab.history.bids[s.id].slice(-DOTS));
-  const several = order.filter((s) => s.ours).length > 1;
-  const label = (s) => (s.ours && several ? `${s.name}, ${s.detail.replace("tuned against", "vs")}` : s.name);
   const mark = (ok) => el("i", { className: `key ${ok ? "ok" : "late-dot"}` });
   const rows = [...$("record").querySelectorAll(".dots")];
   let at = null;
@@ -129,7 +127,8 @@ function blockReadout(tab, order, need) {
   };
   const show = (i, dots) => {
     at = Math.max(0, Math.min(last, i));
-    rows.forEach((d) => [...d.children].forEach((dot, j) => dot.classList.toggle("at", j === at)));
+    const group = dots.dataset.group, order = groups[group], bids = order.map((s) => tab.history.bids[s.id].slice(-DOTS));
+    rows.forEach((d) => [...d.children].forEach((dot, j) => dot.classList.toggle("at", j === at && d.dataset.group === group)));
     const first = tips[at] + 1;
     const tip = $("tip");
     // Bids that got in show how much they paid over the price; the lowest of them is marked "cheapest".
@@ -142,7 +141,7 @@ function blockReadout(tab, order, need) {
         el("span", { className: "over" }, "over")),
       ...order.map((s, r) => {
         const v = bids[r][at];
-        return el("p", {}, mark(v >= need[at]), label(s), ...(v === best ? [el("span", { className: "best" }, "cheapest")] : []),
+        return el("p", {}, mark(v >= need[at]), s.name, ...(v === best ? [el("span", { className: "best" }, "cheapest")] : []),
           el("b", {}, rate(v)), over(v));
       }));
     tip.hidden = false;
