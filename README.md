@@ -1,14 +1,35 @@
 # BTC Lab: learning ML by predicting Bitcoin fees
 
-A short learning project from 8 to 14 December 2026. I wanted to learn how models are trained by building one on real data: a model that predicts the lowest fee that gets a Bitcoin transaction into the next block. My own networks are written from scratch in numpy, with no ML framework, so every step of training is visible.
+A learning project, started on 8 December 2026: predict the lowest fee that gets a Bitcoin transaction into the next block, by building and training models on real data. My first networks are written from scratch in numpy, with no ML framework, so every step of training is visible. None of them beat a one-line rule. Models trained by Claude Code, in two autonomous runs under rules I fixed up front, did.
 
-**Status: paused.** This was meant to be the first two days of a seven-day course (fee predictor, then a fine-tuned local LLM and an agent that migrates a wallet before a simulated quantum deadline). I got through Day 0 (data) and Day 1 (training) by 11 December, and none of my models beat the simple rule. On 14 December I handed the fee predictor to Claude Code for one 8-hour autonomous run. I fixed the rules up front: rolling weekly scoring, a sealed test opened once at the end, and no questions once it started. [PLAN.md](PLAN.md) has the original plan and log. [docs/training-log.md](docs/training-log.md) logs every step of the 14 December run.
+**Headline result: in a three-day live race against mempool.space and Bitcoin Core (18 to 21 December 2026), the predictor won all five duels:** on time at least as often on the same 383 or 384 blocks, and 4 to 27% cheaper. The win over mempool.space's next-block estimate is narrow; see [the race](#the-live-race).
 
-**Headline result: on the sealed test (15 November to 8 December 2026), Model A beat the simple rules: 16% cheaper for the next block and 55% cheaper for "within 6 blocks", at the same 76% on-time rate.** It is a LightGBM model that prices every candidate bid and is retrained every day with a short memory. My hand-written numpy networks still don't beat the rule, in any form.
+**Status:** the predictor still bids live on every block, now with a steadier bidding plan made for running without an end. Next is a public page that shows its bids next to the fee services' own.
 
 ## Results
 
-### The fee predictor (Model A)
+### The live race
+
+Every setting was frozen before the start. At each new block our bid was locked in next to the estimators' quotes, before the next block arrived. A duel is won if our bids are on time at least as often *and* cost less on average, on the same blocks. Costs are for a 140 vB transaction.
+
+| Against | Blocks | On time: us / them | Average cost: us / them | Saving |
+|---|---|---|---|---|
+| mempool.space `fastestFee`, next block | 383 | 303 / 300 | 119.4 / 152.7 sats | 22% |
+| the same in whole numbers | 383 | 304 / 301 | 122.0 / 159.0 sats | 23% |
+| Bitcoin Core target 2, within 2 blocks | 384 | 354 / 347 | 127.6 / 150.0 sats | 15% |
+| Bitcoin Core target 3, within 3 blocks | 384 | 369 / 366 | 115.2 / 120.2 sats | 4% |
+| mempool.space `halfHourFee`, within 3 blocks | 383 | 337 / 324 | 58.8 / 80.9 sats | 27% |
+
+How far to trust it:
+
+- **Narrow against mempool.space's next-block estimate.** Asked again a minute later, when it knew more than we did, mempool.space was on time 3 or 4 blocks more often than us, though still dearer.
+- **Won over three days, not on each of them.** The plan bought a lead on day 1 and spent it afterwards. Day 3 alone loses all five duels.
+- **Our model reads mempool.space's data and quotes** as inputs, so it builds on that estimator rather than replacing it.
+- **Three days is short.** Blocks come in stretches, so 384 of them are far fewer than 384 independent tests.
+
+That plan was made for a race with an end, and fell behind once the race was over. Since 22 December a steadier plan bids instead. Replayed on the 460 blocks from 18 to 22 December, which were not used to choose its settings, it wins all five duels with a saving of 6 to 15%. Its live record has only just started. [docs/beat-mempool-core-log.md](docs/beat-mempool-core-log.md) logs the whole run; the verdict is section 44 and the steady plan section 46.
+
+### The first model that beat the rule (Model A, 14 December)
 
 Every contestant is compared at the same reliability: on time 76% of the time. "Cost" is what a 140 vB transaction would pay. A bid is on time if it is at or above the next block's threshold (its 10th-percentile fee rate). For "within 6 blocks", it must be at or above the lowest threshold of the next 6.
 
@@ -68,7 +89,7 @@ References at longer horizons (not comparable with the table above): Bitcoin Cor
 
 On this expensive two-day stretch the simple rules beat everyone, Model A included. Model A matched `fastestFee` and beat Core by 16%.
 
-**On 14 December** Model A bid live next to the rules, mempool.space and Core (`model-a/cdf-h1` and `model-a/cdf-h6`) for about 3 hours, 20 blocks. On the 11 blocks where everyone bid, it was on time as often as the rule (9 of 11) for 64 sats against 70, and `fastestFee` paid 146. That is far too few blocks to mean anything. The real finding: Model A could bid on only 11 of 19 blocks. When a new block's fee figures first arrive as whole numbers it refuses, because it was only trained on repaired figures. It needs a fallback before real use (training log, section 20).
+**On 14 December** Model A bid live next to the rules, mempool.space and Core (`model-a/cdf-h1` and `model-a/cdf-h6`) for about 3 hours, 20 blocks. On the 11 blocks where everyone bid, it was on time as often as the rule (9 of 11) for 64 sats against 70, and `fastestFee` paid 146. That is far too few blocks to mean anything. The real finding: Model A could bid on only 11 of 19 blocks. When a new block's fee figures first arrive as whole numbers it refuses, because it was only trained on repaired figures. It got one before the race (training log, section 20).
 
 "On time" is a proxy: a bid counts if it is at or above the lowest threshold of the next k blocks. It cannot prove that a given transaction would have confirmed.
 
@@ -92,6 +113,7 @@ A check that the planned migration game separates good and bad strategies: 1,709
 - **Most of the bugs were in the data, not the model.** Whole-number fee figures turned out to be a different measure, not a rounded one. A first threshold rule handed the hindsight oracle falsely cheap blocks in 26% of games. A quarter of live blocks carried a header time later than the moment the collector first saw them, so lining history up on header times would have leaked the future into training. Dropping rows that could not be matched selected on the answer.
 - **When the market shifts, retrain often and forget fast.** One fixed split trained on months of an old market could not win. Retraining every day with a 4-day memory could.
 - **Model the decision, not a number.** Predicting one fee and adding a margin stayed near the rule. Estimating the on-time chance of every possible bid, then picking the cheapest worth taking, is what won.
+- **A plan with a deadline needs a deadline.** The race bidder was tuned to finish ahead, and kept playing the last block for ever once the race ended.
 - **Seal the test and open it once.** The 14 December run chose everything on the dev weeks, froze it, then ran the sealed weeks once. An independent review afterwards still caught two overclaims in the write-up.
 
 [docs/blog-draft.md](docs/blog-draft.md) tells the story at more length.
@@ -102,14 +124,15 @@ A check that the planned migration game separates good and bad strategies: 1,709
 |---|---|
 | `core/` | The single definition of a block's threshold (`threshold.py`), fee percentiles from a block's transactions, mempool snapshot handling and block-arrival matching, and the 22 model inputs (`features.py`) |
 | `data/` | Scripts that pull block fee data from mempool.space and Jochen Hoenicke's minute-by-minute mempool log, repair whole-number blocks and build the Parquet tables |
-| `model_a/` | The fixed-split dataset and evaluation (`dataset.py`, `evaluate.py`); the extra inputs and queue physics (`wide.py`); the rolling-week scoreboard (`walkforward.py`); the contestants (`models.py`); and the live model trainer (`live_model.py`) |
-| `experiments/` | Every round of the 14 December run, the one-look sealed test (`final_verdict.py`), the after-test checks, the knob study, the comparison with mempool.space and Core, and their saved results |
+| `model_a/` | The bidding policies (`duel_policy.py`); the queue formula and stage 2, which read the waiting transactions; the fixed-split dataset and evaluation (`dataset.py`, `evaluate.py`); the extra inputs and queue physics (`wide.py`); the rolling-week scoreboard (`walkforward.py`); the contestants (`models.py`); and the live model trainer (`live_model.py`) |
+| `experiments/` | The races' simulators, standings, audit and verdict; every round of the 14 December run, the one-look sealed test (`final_verdict.py`), the after-test checks, the knob study, the comparison with mempool.space and Core, and their saved results |
 | `learn/` | The training scripts in learning order: one knob, two knobs, 22 inputs, pinball loss, two hidden layers with hand-written backprop and Adam, and predicting the change instead of the price |
-| `live/` | The live benchmark: collector, contestants (including Model A), scorer, report, and `bids.sqlite`, the full bid log |
+| `live/` | The live benchmark: collector, contestants, scorer, report and the retrain loop. `live/record/` holds the compressed bid log up to the end of the race |
+| `web/` | The fee page: plain HTML, CSS and JavaScript, and the script that builds its data |
 | `game/` | Save the Sats rules, fixed strategies, the hindsight oracle and the score-spread check |
-| `tests/` | 53 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
+| `tests/` | 161 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
 | `reports/`, `research_notes/` | A survey of Bitcoin post-quantum proposals, written for the migration game |
-| `PLAN.md`, `TECH_DESIGN.md`, `docs/training-log.md` | The plan, the design, the day-by-day results, and the log of the 14 December run |
+| `PLAN.md`, `TECH_DESIGN.md`, `docs/` | The original plan and design, the log of the 14 December run, the log of the race, and the plan for the web page |
 
 `learn/pinball.py` still has its two loss functions as stubs, left as an exercise. The same loss is implemented in `learn/hidden_layers.py`.
 
@@ -120,10 +143,14 @@ Needs Python 3.13 and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv sync
 uv run pytest
+xz -dc live/record/bids_2026-12-21T0815Z.sqlite.xz > live/bids.sqlite
 uv run python -m live.report
+uv run python -m experiments.standings --since 2026-12-18T07:00 --until 2026-12-21T07:00 --prefix final/
 ```
 
-The tests and the live report run without the historical data. Everything else needs about 1.3 GB of data, which is not in the repository. Pulling it makes tens of thousands of requests to mempool.space, rate-limited to 3 per second by default.
+The last command prints the race's standings again from the bid log. On a Mac, LightGBM may also need `brew install libomp`.
+
+All of that runs without the historical data. Everything else needs about 1.3 GB of data, which is not in the repository. Pulling it makes tens of thousands of requests to mempool.space, rate-limited to 3 per second by default.
 
 ```bash
 uv run python -m data.fetch_blocks --start 951975 --end 979273
@@ -156,8 +183,14 @@ The other periods, with the same three data steps for each:
 
 ## Data sources
 
+The bid log and the results here contain figures from these services. Thanks to all three; the data is theirs, and the licence below covers only this project's own code and text.
+
 - Per-block fee statistics and block transaction summaries: the [mempool.space](https://mempool.space) API.
-- Minute-by-minute mempool history since December 2016: [Jochen Hoenicke's mempool log](https://johoe.jochen-hoenicke.de/queue/).
+- Minute-by-minute mempool history since December 2016: [Jochen Hoenicke's mempool log](https://mempool.jhoenicke.de/).
 - Bitcoin Core fee estimates in the live benchmark: Blockstream's Esplora API.
+
+## Licence
+
+[MIT](LICENSE).
 
 Built with [Claude Code](https://claude.com/claude-code).
