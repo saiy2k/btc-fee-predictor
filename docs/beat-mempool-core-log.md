@@ -291,7 +291,7 @@ The model needs the newest block's *effective* feerates, which mempool.space usu
 | 980,134 | 48 s | 0.144 | (still raw at 12:25) |
 
 - **What happened:** raw feerates understate the cheapest seat, so the model refused those tips. All ten duel contestants then bid their opponent's quote. Each of those blocks is a tie: no risk, but no saving. That is 3 of the 32 blocks since the duels began.
-- **Change (commit b4eca76):** the collector now waits up to 150 s. It asks every 5 s for the first 45 s, then every 15 s.
+- **Change (commit 6084124):** the collector now waits up to 150 s. It asks every 5 s for the first 45 s, then every 15 s.
 - **Still fair:** the opponents' quotes are fetched after the wait, so everyone bids at the same moment. The wait still ends if the next block arrives; those bids are then late and unscored for everyone.
 - **New log line:** later refreshes record when a raw block's effective figures arrive, to show how long the delay really is.
 - **Deployed:** collector restarted at 12:24 UTC.
@@ -313,7 +313,7 @@ So far the model-only contestants copied their opponents on 6 of the 32 blocks t
 
 - **Cause:** mempool.space answers from several servers. Some have worked out a new block's effective feerates and some have not, so the same block's summary comes back raw or effective depending on which server replies. Five of the last sixteen summaries were raw again at 12:50 UTC, some of them 30 minutes after the block.
 
-**The fix (commit 0ec2453):** the collector now rebuilds the effective feerates from the block itself, which is public the moment the block is.
+**The fix (commit 26fe24b):** the collector now rebuilds the effective feerates from the block itself, which is public the moment the block is.
 
 - **Fees:** each transaction's fee comes from the block summary, raw or not.
 - **Sizes and links:** each transaction's size, and which earlier transaction in the same block it spends, come from the raw block (about 1.5 MB, under a second to fetch).
@@ -1188,3 +1188,7 @@ After the verdict, at the user's request:
 **Live code against the replay.** Fed block by block through a copy of the bid log, the live code makes the same bid as the replay on 94 to 100% of the blocks since the race, with the same on-time counts. The rest differ where the log has gaps.
 
 **The page** now scores `steady/…` from its first block and shows the race result on its own line, as an earlier bidding plan. `experiments/rolling.py` has the study.
+
+### 47. Published, with new commit ids (22 December)
+
+Before the repo was published, its history was rewritten to take a few planning notes out of old documents and to tidy the commit messages. No code, data or result changed, but every commit got a new id. `live/frozen.json` is left as it was written on 17 December, so the commit it names, `5f5d173`, is `9712431` in this history. The commit `5c8d462` (section 45) was never part of it.

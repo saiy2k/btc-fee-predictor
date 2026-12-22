@@ -137,7 +137,7 @@ New inputs (`add_physics` in `model_a/wide.py`), built only from what the row al
 
 ### 7. Independent review for leakage and scoring bugs
 
-A separate reviewer (a fresh agent that saw only the code) checked the scoreboard, the wide table and the models. Its verdict: no input reads anything from after the decision, the folds and seals hold, and the model's rows line up with the rule's row for row. It found five things worth fixing, all now fixed (commit `2158a94`):
+A separate reviewer (a fresh agent that saw only the code) checked the scoreboard, the wide table and the models. Its verdict: no input reads anything from after the decision, the folds and seals hold, and the model's rows line up with the rule's row for row. It found five things worth fixing, all now fixed (commit `6fe7ba7`):
 
 1. **Block header times are not in order.** 1,450 of 154,179 blocks carry a header time earlier than the block below them. Block 974,042 is stamped 1 November 00:00:01 and block 974,043 is stamped 31 October 23:59:27, so one row sat in both W6's training and W6's test. A label now counts as known at the *latest* header time from the tip to the label's last block. It affected one or two rows, but the rule was wrong.
 2. **`snapshot_lag_min` sneaked in a hint from the future.** Whether a block's arrival was found in the feed depends on the mempool falling *after* it arrived. It was only in the "all inputs" sets, never in the live model, and removing it changed nothing (105.60 to 105.65). It is no longer an input.
