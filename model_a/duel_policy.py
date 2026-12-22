@@ -165,6 +165,13 @@ def plan(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarr
     this one included (age 0). left: blocks left in the race, this one included. So far in the race: S, our on-time
     count less theirs; saved and quoted, the sums of (their quote - our bid) and of their quotes over every tip bid;
     waiting bids have no outcome yet and are expected to add waiting_lead to S."""
+    per_lead, per_saving, spread, swing, quote = prospects(pol, bids, lead, quotes, thr, age)
+    return choose(pol, k, per_lead, per_saving, spread, swing, quote, left, S, saved, quoted, waiting, waiting_lead)
+
+
+def prospects(pol: Race, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarray, thr: np.ndarray, age: np.ndarray) -> tuple:
+    """What a block like the recent ones brings, for every way of bidding: (lead, saving, how often the score moves,
+    the saving's variance, the opponent's quote). The first half of `plan`: nothing here depends on the score."""
     w = 0.5 ** (np.asarray(age, dtype=float) / pol.half)
     known = np.isfinite(thr)
     real = (bids[known] >= thr[known, None]).astype(float) - (quotes[known] >= thr[known])[:, None]
@@ -173,10 +180,16 @@ def plan(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, quotes: np.ndarr
     saving = quotes[:, None] - bids
     per_lead, per_saving, quote = w @ lead + error, w @ saving, float(w @ quotes)
     spread = np.maximum(w @ np.abs(lead), 0.01)           # a tip moves the score only if one of us is late
+    return per_lead, per_saving, spread, w @ (saving - per_saving) ** 2, quote
+
+
+def choose(pol: Race, k: int, per_lead: np.ndarray, per_saving: np.ndarray, spread: np.ndarray, swing: np.ndarray, quote: float,
+           left: float, S: float, saved: float, quoted: float, waiting: int, waiting_lead: float) -> tuple[int, dict]:
+    """The second half of `plan`: the way of bidding that ends best from the score so far."""
     end_lead = S + waiting_lead + left * per_lead
     end_saved = saved + left * per_saving
     z_lead = (end_lead + 0.5) / np.sqrt(pol.lead_noise * k * (left + waiting) * spread + 0.25)   # k: neighbours share blocks
-    z_saved = end_saved / np.sqrt(left * (pol.cost_noise * (w @ (saving - per_saving) ** 2) + (0.02 * quote) ** 2))
+    z_saved = end_saved / np.sqrt(left * (pol.cost_noise * swing + (0.02 * quote) ** 2))
     log_win = _log_chance(z_lead) + _log_chance(z_saved)
     share = end_saved / (quoted + left * quote)
     # The log keeps a losing race a race: near a sure win it counts like the chance itself, but when the chance is
@@ -213,4 +226,52 @@ def replay_race(pol: Race, k: int, grid: np.ndarray, F: np.ndarray, opp: np.ndar
         saved += opp[i] - out[i]
         quoted += opp[i]
         waiting.append((i, l))
+    return out
+
+
+# --- Rolling: a race with no end ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Rolling(Race):
+    """A race whose finish line keeps moving: at every tip it is `ahead` blocks away, and only the bids on the last
+    `memory` blocks count as the score so far. So the bids stay steady instead of buying a lead first and spending
+    it at the end, and there is no end after which the plan has nothing left to plan for."""
+    memory: int = 432         # blocks of our own bids that count as the score so far (0: the score is ignored)
+    ahead: float = 432.0      # blocks to plan for, this one included
+
+
+def replay_rolling(pol: Rolling, k: int, grid: np.ndarray, F: np.ndarray, opp: np.ndarray, thr: np.ndarray, heights: np.ndarray,
+                   first: int = 0, tables: tuple | None = None, seen: list | None = None) -> np.ndarray:
+    """Rolling bids on the tips from position `first` on, as replay_race. `seen`: the output of `prospects` at every tip
+    (None where there is no quote), which settings that differ only in memory, ahead, taste or the noises share."""
+    bids, lead = tables or outlook(grid, F, np.where(np.isfinite(opp), opp, 1.0), pol.power, pol.risks)
+    seen = seen or prospects_of(pol, k, bids, lead, opp, thr, heights, first)
+    out, expects = np.full(len(opp), np.nan), np.zeros(len(opp))
+    real, saving = np.zeros(len(opp)), np.zeros(len(opp))
+    has, known = np.isfinite(opp), np.isfinite(thr)
+    for i in range(first, len(opp)):
+        if not has[i]:
+            continue
+        j = np.arange(max(first, i - pol.memory), i)
+        j = j[has[j] & (heights[j] >= heights[i] - pol.memory)]
+        done = heights[j] + k <= heights[i]
+        wait = j[~done]
+        l, _ = choose(pol, k, *seen[i], pol.ahead, float(real[j[done & known[j]]].sum()), float(saving[j].sum()),
+                      float(opp[j].sum()), len(wait), float(expects[wait].sum()))
+        out[i], expects[i] = bids[i, l], lead[i, l]
+        real[i] = float(out[i] >= thr[i]) - float(opp[i] >= thr[i])
+        saving[i] = opp[i] - out[i]
+    return out
+
+
+def prospects_of(pol: Race, k: int, bids: np.ndarray, lead: np.ndarray, opp: np.ndarray, thr: np.ndarray, heights: np.ndarray,
+                 first: int = 0) -> list:
+    """`prospects` at every tip from position `first` on, from what was known when it was bid."""
+    has, out = np.isfinite(opp), [None] * len(opp)
+    for i in range(first, len(opp)):
+        if has[i]:
+            rows = np.arange(max(0, i - pol.back), i + 1)
+            rows = rows[has[rows]]
+            out[i] = prospects(pol, bids[rows], lead[rows], opp[rows], np.where(heights[rows] + k <= heights[i], thr[rows], np.nan),
+                               i - rows)
     return out

@@ -12,9 +12,9 @@ One page, two tabs: **Next block** and **Within 3 blocks**. Each tab has:
 
 | Service | Next block | Within 3 blocks | Scores |
 |---|---|---|---|
-| Our model | `final/h1-vs-fastestFee` | `final/h3-vs-core3` | since 18 December |
-| mempool.space | `fastestFee` | `halfHourFee` | since 18 December |
-| Bitcoin Core (via Blockstream) | target 1, the same number as target 2 | target 3 | since 18 December |
+| Our model | `steady/h1-vs-fastestFee` | `steady/h3-vs-core3` | from when the steady bids start; the race of 18 to 21 December is shown apart |
+| mempool.space | `fastestFee` | `halfHourFee` | on the same blocks as ours |
+| Bitcoin Core (via Blockstream) | target 1, the same number as target 2 | target 3 | on the same blocks as ours |
 | BitGo | target 1 | target 3 | from when the recorder starts |
 | Strike | target 1 | none | from when the recorder starts |
 | BlockCypher | "high", target not stated | none | from when the recorder starts |
@@ -56,7 +56,7 @@ Cloud Run rather than Cloud Functions, because LightGBM needs a system library (
 | 1 | **Page template** with sample data, no backend | You're happy with how it looks |
 | 2 | **Recorder** for the services not logged yet. A separate process that only reads the race's data | Their quotes are saved at every block |
 | 3 | **Verdict** of the race (ends 21 December, 07:00 UTC), then merge the model's branch | The result is in the run log |
-| 4 | **Rolling bids.** The bidding plan steers towards the race's end time. It needs a rolling window instead, tested on the recorded blocks | It does as well as the race version on past blocks |
+| 4 | **Rolling bids.** The bidding plan steers towards the race's end time. It needs a rolling window instead, tested on the recorded blocks. Built and tested on 22 December (run log, section 46) | It does as well as the race version on past blocks |
 | 5 | **Go live from the Mac.** The collector writes `board/latest` to Firestore and the page reads it | The public page updates within a minute or so of each block |
 | 6 | **Move to Cloud Run.** Bid log to Firestore, container image, two schedules. Run it beside the Mac for a few days | Both make the same bids from the same inputs, and few blocks are missed |
 | 7 | **Switch over** and stop the Mac processes | A week without gaps |

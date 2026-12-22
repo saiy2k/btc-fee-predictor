@@ -799,7 +799,8 @@
      0.2,
      0.35
     ]
-   }
+   },
+   "enabled": false
   },
   {
    "name": "final/h1-vs-fastestFee-integer",
@@ -839,7 +840,8 @@
      0.2,
      0.35
     ]
-   }
+   },
+   "enabled": false
   },
   {
    "name": "final/h2-vs-core2",
@@ -879,7 +881,8 @@
      0.2,
      0.35
     ]
-   }
+   },
+   "enabled": false
   },
   {
    "name": "final/h3-vs-core3",
@@ -919,7 +922,8 @@
      0.2,
      0.35
     ]
-   }
+   },
+   "enabled": false
   },
   {
    "name": "final/h3-vs-halfHourFee",
@@ -959,6 +963,212 @@
      0.2,
      0.35
     ]
+   },
+   "enabled": false
+  },
+  {
+   "name": "steady/h1-vs-fastestFee",
+   "model": "cdf_h1",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "steady",
+   "policy": {
+    "type": "rolling",
+    "opponent": "mempool.space/fastestFee",
+    "lookback": [
+     "steady/h1-vs-fastestFee",
+     "duel6/h1-vs-fastestFee",
+     "duel5/h1-vs-fastestFee",
+     "duel4/h1-vs-fastestFee",
+     "duel3/h1-vs-fastestFee",
+     "duel2/h1-vs-fastestFee"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ],
+    "memory": 144,
+    "ahead": 72
+   }
+  },
+  {
+   "name": "steady/h1-vs-fastestFee-integer",
+   "model": "cdf_h1",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "steady",
+   "policy": {
+    "type": "rolling",
+    "opponent": "mempool.space/fastestFee-integer",
+    "lookback": [
+     "steady/h1-vs-fastestFee-integer",
+     "duel6/h1-vs-fastestFee-integer",
+     "duel5/h1-vs-fastestFee-integer",
+     "duel4/h1-vs-fastestFee-integer",
+     "duel3/h1-vs-fastestFee-integer",
+     "duel2/h1-vs-fastestFee-integer"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ],
+    "memory": 144,
+    "ahead": 72
+   }
+  },
+  {
+   "name": "steady/h2-vs-core2",
+   "model": "cdf_h2",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "steady",
+   "policy": {
+    "type": "rolling",
+    "opponent": "bitcoin-core/target-2",
+    "lookback": [
+     "steady/h2-vs-core2",
+     "duel6/h2-vs-core2",
+     "duel5/h2-vs-core2",
+     "duel4/h2-vs-core2",
+     "duel3/h2-vs-core2",
+     "duel2/h2-vs-core2"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ],
+    "memory": 144,
+    "ahead": 72
+   }
+  },
+  {
+   "name": "steady/h3-vs-core3",
+   "model": "cdf_h3",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "steady",
+   "policy": {
+    "type": "rolling",
+    "opponent": "bitcoin-core/target-3",
+    "lookback": [
+     "steady/h3-vs-core3",
+     "duel6/h3-vs-core3",
+     "duel5/h3-vs-core3",
+     "duel4/h3-vs-core3",
+     "duel3/h3-vs-core3",
+     "duel2/h3-vs-core3"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ],
+    "memory": 144,
+    "ahead": 72
+   }
+  },
+  {
+   "name": "steady/h3-vs-halfHourFee",
+   "model": "cdf_h3",
+   "average": [
+    {
+     "stage2": true
+    },
+    {
+     "formula": 0.6,
+     "stage2": "b"
+    }
+   ],
+   "tag": "steady",
+   "policy": {
+    "type": "rolling",
+    "opponent": "mempool.space/halfHourFee",
+    "lookback": [
+     "steady/h3-vs-halfHourFee",
+     "duel6/h3-vs-halfHourFee",
+     "duel5/h3-vs-halfHourFee",
+     "duel4/h3-vs-halfHourFee",
+     "duel3/h3-vs-halfHourFee",
+     "duel2/h3-vs-halfHourFee"
+    ],
+    "power": 0.5,
+    "half": 150,
+    "back": 600,
+    "shrink": 200,
+    "taste": 0.15,
+    "lead_noise": 1.0,
+    "cost_noise": 6,
+    "risks": [
+     0.0,
+     0.1,
+     0.2,
+     0.35
+    ],
+    "memory": 144,
+    "ahead": 72
    }
   }
  ]

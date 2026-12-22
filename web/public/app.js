@@ -70,6 +70,25 @@ function renderTabs() {
 }
 
 const DOTS = 24;
+const FEW = 100;   // blocks: below this, on-time rates still move by several points from day to day
+
+function scoredNote(n, suffix = "") {
+  const since = day(state.data.since);
+  if (!n) return `Our bids started on ${since}. Scores appear once the next blocks are in.`;
+  return `Scored on the same ${n === 1 ? "block" : `${whole(n)} blocks`} since ${since}${suffix}.${n < FEW ? " Too few to judge yet." : ""}`;
+}
+
+// The race was bid with an earlier plan, so its result stands apart from the running score.
+function raceNote(tab) {
+  const { race } = state.data;
+  if (!race) return "";
+  const by = new Map(tab.services.map((s) => [s.id, s]));
+  const duels = tab.services.filter((s) => s.race?.scored && s.against).map((s) => {
+    const us = by.get(s.against).race, off = Math.round(100 * (1 - us.avg_cost / s.race.avg_cost));
+    return `${percent(us)} on time against ${s.name}’s ${percent(s.race)}, ${Math.abs(off)}% ${off < 0 ? "dearer" : "cheaper"}`;
+  });
+  return duels.length ? `Race of ${day(race.start)} to ${day(race.end)}, with an earlier bidding plan: ${duels.join("; ")}.` : "";
+}
 
 // The main view: what to pay, and how we and the logged services did on the same blocks.
 function renderPay(tab) {
@@ -104,11 +123,12 @@ function renderPay(tab) {
       el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, whole(s.avg_cost)),
       el("span", { className: "num" }, vs), dots);
   });
-  $("record").replaceChildren(head, ...rows);
+  $("record").replaceChildren(...(rows.length ? [head, ...rows] : []));
   blockReadout(tab, groups, need);
-  $("record-note").textContent = `Got in and avg cost: the same ${whole(ours.scored)} blocks since ${day(since)}, for a ${tx_vsize} vB payment.`;
+  $("record-note").textContent = scoredNote(ours.scored, `, for a ${tx_vsize} vB payment`);
+  $("race-note").textContent = raceNote(tab);
 
-  const rest = tab.services.filter((s) => !s.scored && s.quote != null);
+  const rest = tab.services.filter((s) => !s.ours && !s.scored && s.quote != null);
   $("unscored").textContent = rest.length
     ? `Also quoting now, not scored yet: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
 }
@@ -187,7 +207,7 @@ function renderServices(tab) {
     return row;
   }));
   const n = tab.services.find((s) => s.ours).scored;
-  $("scored").textContent = `Scored on the same ${whole(n)} blocks since ${day(state.data.since)}.`;
+  $("scored").textContent = scoredNote(n);
   $("rule").textContent = "Every service is asked right after a block arrives. " + (tab.k === 1
     ? "Its quote is on time if it was at least the entry price of the next block."
     : `Its quote is on time if it was at least the entry price of one of the next ${tab.k} blocks.`);
@@ -202,14 +222,14 @@ function renderChart(tab) {
   // About 14px per block, at most 48 blocks: room to breathe between the dots.
   const W = $("chart").clientWidth, narrow = W < 520;
   const H = narrow ? 280 : 320, left = 30, right = 40, top = 20, bottom = 48;
-  const n = Math.min(tab.history.tips.length, 48, Math.floor((W - left - right) / (narrow ? 12 : 14)));
+  const n = Math.max(1, Math.min(tab.history.tips.length + 1, 48, Math.floor((W - left - right) / (narrow ? 12 : 14))));
   // The last column is now: everyone's current quote, before its block's entry price is known.
-  const cut = (v) => v.slice(-(n - 1));
+  const cut = (v) => (n > 1 ? v.slice(-(n - 1)) : []);
   const tips = [...cut(tab.history.tips), state.data.tip.height], need = [...cut(tab.history.needed), NaN];
   const series = [...rivals, ours].map((s) => ({ ...s, v: [...cut(tab.history.bids[s.id]), s.quote] }));
   const mine = series.at(-1);
   const late = (v, i) => v < need[i];   // false while the entry price is unknown
-  $("chart-title").textContent = `Last ${n - 1} blocks and now`;
+  $("chart-title").textContent = n > 2 ? `Last ${n - 1} blocks and now` : n > 1 ? "Last block and now" : "Now";
 
   const key = (cls, color) => { const k = el("i", { className: `key ${cls}` }); if (color) k.style.color = `var(${color})`; return k; };
   const focus = (id) => {   // one competitor stands out while its legend entry is hovered or focused
@@ -266,9 +286,11 @@ function renderChart(tab) {
   text(left - 10, top - 8, "sat/vB", { "text-anchor": "start", x: 0 });
   const band = svg("rect", { class: "band", y: top - 4, height: base - top + 4, width: step, rx: 3, visibility: "hidden" });
   root.append(band);
-  const path = stairs(need.slice(0, -1));
-  root.append(svg("path", { class: "zone-fill", d: `${path}V${base}H${left}Z` }));
-  root.append(svg("path", { class: "zone-line", d: path }));
+  if (n > 1) {
+    const path = stairs(need.slice(0, -1));
+    root.append(svg("path", { class: "zone-fill", d: `${path}V${base}H${left}Z` }));
+    root.append(svg("path", { class: "zone-line", d: path }));
+  }
   text(left, H - 8, `Block ${whole(tips[0] + 1)}`);
   root.append(svg("line", { class: "grid", x1: left + step * (n - 1), x2: left + step * (n - 1), y1: top, y2: base }));
   text(x(n - 1), H - 8, "Now", { "text-anchor": "middle", class: "end-x" });

@@ -25,6 +25,10 @@ A contestant turns the curve into one bid with a policy:
     and it drifts up slowly while S stays below the small lead eps x n we aim for. So the contestant
     pays for reliability when it falls behind its opponent and saves when it is ahead.
   Only facts known at bid time are used: matured outcomes of earlier blocks, never the current one.
+* "race": plan for a finish line at `end`, on time and on cost, from the score since `start` (Race in
+  model_a/duel_policy.py). For a race with an end: after it, the plan has one block left at every tip.
+* "rolling": the race plan with a finish line that is always `ahead` blocks away and a score that covers the bids on
+  the last `memory` blocks (Rolling in model_a/duel_policy.py). For bidding without an end.
 """
 
 from __future__ import annotations
@@ -206,15 +210,17 @@ def recent_tips(con: sqlite3.Connection, names: list[str], k: int, tip: int, gri
     return list(out.values())
 
 
-def race_so_far(con: sqlite3.Connection, me: str, opponent: str, k: int, start: float) -> dict:
-    """The race since `start` over the tips both bid: S, our on-time count less theirs; saved and quoted, the sums of
-    (their quote - our bid) and of their quotes; how many bids still wait for their blocks, and the lead those expect."""
+def race_so_far(con: sqlite3.Connection, me: str, opponent: str, k: int, start: float, first_tip: int = 0) -> dict:
+    """The race since `start`, from height `first_tip` on, over the tips both bid: S, our on-time count less theirs;
+    saved and quoted, the sums of (their quote - our bid) and of their quotes; how many bids still wait for their
+    blocks, and the lead those expect."""
     rows = con.execute("""
         select m.bid_feerate, o.bid_feerate, sm.on_time - so.on_time, case when sm.bid_id is null then m.raw_response end
         from bids m join bids o on o.tip_hash = m.tip_hash and o.contestant = ? and o.horizon_k = m.horizon_k
         left join scores sm on sm.bid_id = m.id left join scores so on so.bid_id = o.id
-        where m.contestant = ? and m.horizon_k = ? and m.bid_at >= ? and m.status = 'on_time' and o.status = 'on_time'
-    """, (opponent, me, k, start)).fetchall()
+        where m.contestant = ? and m.horizon_k = ? and m.bid_at >= ? and m.tip_height >= ?
+              and m.status = 'on_time' and o.status = 'on_time'
+    """, (opponent, me, k, start, first_tip)).fetchall()
     waiting = [json.loads(r[3]).get("expected_lead", 0.0) for r in rows if r[2] is None and r[3]]
     return {"S": int(sum(r[2] for r in rows if r[2] is not None)), "saved": float(sum(r[1] - r[0] for r in rows)),
             "quoted": float(sum(r[1] for r in rows)), "waiting": len(waiting), "waiting_lead": float(sum(waiting))}
@@ -222,14 +228,17 @@ def race_so_far(con: sqlite3.Connection, me: str, opponent: str, k: int, start: 
 
 def race_bid(con: sqlite3.Connection, spec: dict, k: int, tip: int, now: float, grid: np.ndarray, F: np.ndarray,
              q: float) -> tuple[float, dict]:
-    """(bid, what to log) for a "race" contestant at this tip."""
-    from model_a.duel_policy import Race, chance_at, outlook, plan, way
+    """(bid, what to log) for a "race" or "rolling" contestant at this tip."""
+    from model_a.duel_policy import Race, Rolling, chance_at, outlook, plan, way
     p = spec["policy"]
-    pol = Race(**{f: type(getattr(Race, f))(p[f]) for f in Race.__dataclass_fields__ if f in p})
+    kind = Rolling if p["type"] == "rolling" else Race
+    pol = kind(**{f: type(getattr(kind, f))(p[f]) for f in kind.__dataclass_fields__ if f in p})
     past = recent_tips(con, p["lookback"], k, tip, grid, pol)
     bids, lead = outlook(grid, F[None], np.array([q]), pol.power, pol.risks)
-    state = race_so_far(con, spec["name"], p["opponent"], k, float(p["start"]))
-    left = max((float(p["end"]) - now) / 600, 1.0)
+    if kind is Rolling:
+        state, left = race_so_far(con, spec["name"], p["opponent"], k, 0.0, tip - pol.memory), pol.ahead
+    else:
+        state, left = race_so_far(con, spec["name"], p["opponent"], k, float(p["start"])), max((float(p["end"]) - now) / 600, 1.0)
     i, expects = plan(pol, k, np.vstack([r[3] for r in past] + [bids]), np.vstack([r[4] for r in past] + [lead]),
                       np.array([r[2] for r in past] + [q]), np.array([r[1] for r in past] + [math.nan]),
                       np.array([tip - r[0] for r in past] + [0]), left, **state)
@@ -308,9 +317,9 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
         scale = scale_of(pol.get("scale", "opp"), g90, q)
         lam = kappa * scale
         raw.update({"n": n, "S": s, "kappa": round(kappa, 5), "scale": scale, "opp_quote": q})
-    elif pol["type"] == "race":
+    elif pol["type"] in ("race", "rolling"):
         if con is None:
-            raise ValueError("race policy needs the database")
+            raise ValueError(f"{pol['type']} policy needs the database")
         q = opp_quote(x, pol["opponent"])
         if q is None:
             raise ValueError("no quote from the opponent")
@@ -318,7 +327,7 @@ def model_bid(spec: dict, x, con: sqlite3.Connection | None) -> tuple[float, str
         raw.update(log)
     else:
         raise ValueError(f"unknown policy {pol['type']}")
-    if pol["type"] == "race":
+    if pol["type"] in ("race", "rolling"):
         j = int(np.searchsorted(grid, g))
     else:
         j = int(np.argmin(grid - lam * F))

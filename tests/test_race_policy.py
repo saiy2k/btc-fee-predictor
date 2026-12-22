@@ -6,7 +6,7 @@ import pytest
 
 from live.contestants import race_bid, race_so_far
 from live.db import connect
-from model_a.duel_policy import PRICES, Race, chance_at, outlook, plan, replay_race, way
+from model_a.duel_policy import PRICES, Race, Rolling, chance_at, outlook, plan, replay_race, replay_rolling, way
 
 GRID = np.round(np.exp(np.linspace(math.log(0.1), math.log(8), 60)), 4)
 
@@ -65,8 +65,9 @@ def test_a_losing_race_is_not_given_up():
     assert log["win"] < 0.01 and hopeless >= decide(S=-4, saved=5.0, left=8.0)[0] > decide(S=12)[0]
 
 
+@pytest.mark.parametrize("rolling", [False, True])
 @pytest.mark.parametrize("risks", [(0.0,), (0.0, 0.1, 0.35)])
-def test_live_race_bids_are_the_replays(tmp_path, risks):
+def test_live_race_bids_are_the_replays(tmp_path, risks, rolling):
     """The live contestant, fed block by block through the database, bids exactly what the simulator's replay bids."""
     k, n, first = 2, 150, 90
     F, q, thr_block = market(n + k)
@@ -75,10 +76,15 @@ def test_live_race_bids_are_the_replays(tmp_path, risks):
     heights, t0 = 900_000 + np.arange(n), 1_797_000_000
     left = np.maximum((n - np.arange(n)) * 1.0, 1.0)
     want = replay_race(pol, k, GRID, F, q, low, heights, left, first=first)
+    if rolling:
+        want = replay_rolling(Rolling(half=40.0, back=70, risks=risks, memory=20, ahead=15), k, GRID, F, q, low, heights, first=first)
 
     con = connect(tmp_path / "bids.sqlite")
     spec = {"name": "duel4/x", "policy": {"type": "race", "opponent": "them", "start": t0 + 600 * first, "end": t0 + 600 * n,
                                           "lookback": ["duel4/x", "duel3/x"], "half": 40, "back": 70, "risks": list(risks)}}
+    if rolling:
+        del spec["policy"]["start"], spec["policy"]["end"]
+        spec["policy"] |= {"type": "rolling", "memory": 20, "ahead": 15}
 
     def put(i, name, bid, raw):
         con.execute("insert into bids (tip_height, tip_hash, contestant, version, horizon_k, bid_feerate, bid_at, status, raw_response)"
@@ -112,3 +118,22 @@ def test_a_fallback_bid_in_the_lookback_is_skipped(tmp_path):
                     " values (?,?,?,'v',1,1.0,0,'on_time',?)", (10 + i, f"t{i}", name, json.dumps(raw)))
     rows = recent_tips(con, ["duel3/x", "duel2/x"], 1, 13, GRID, Race())
     assert [(r[0], r[2]) for r in rows] == [(10, 1.0), (12, 2.0)] and all(math.isnan(r[1]) for r in rows)
+
+
+def test_a_rolling_bid_does_not_depend_on_bids_older_than_its_memory():
+    F, q, thr = market(160)
+    h, pol = 900_000 + np.arange(160), Rolling(back=40, memory=30, ahead=15)
+    whole = replay_rolling(pol, 1, GRID, F, q, thr, h, first=40)
+    behind = np.where((np.arange(160) >= 60) & (np.arange(160) < 90), 0.11, q)         # another opponent for a while
+    other = replay_rolling(pol, 1, GRID, F, behind, thr, h, first=40)
+    assert not np.allclose(whole[60:100], other[60:100])
+    # Once those tips are out of both the memory and the look back, only our own later bids can differ, and they settle.
+    assert np.allclose(whole[-10:], other[-10:])
+
+
+def test_every_contestant_that_bids_for_the_page_has_no_end():
+    from live.contestants import SPEC
+    specs = {c["name"]: c for c in json.loads(SPEC.read_text())["contestants"]}
+    steady = [c for n, c in specs.items() if n.startswith("steady/")]
+    assert len(steady) == 5 and all(c["policy"]["type"] == "rolling" and "end" not in c["policy"] for c in steady)
+    assert all(not c.get("enabled", True) for n, c in specs.items() if n.startswith("final/"))

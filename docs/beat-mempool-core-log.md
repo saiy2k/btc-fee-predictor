@@ -1157,3 +1157,34 @@ After the verdict, at the user's request:
 - **Running again:** the login agents were installed from the main checkout and run there since 09:00 UTC. On start, the collector recorded the seven blocks it had missed (981,040 to 981,046) as a gap. The next retrain is at 12:20 UTC.
 - **Not in main:** the last commit of the 14 December branch (5c8d462, its end-of-run note in `docs/training-log.md`). This branch never had it.
 - **This worktree** is no longer used, and its copies of the data are now stale.
+
+### 46. Steady bids: a race plan without an end (22 December, 05:00 UTC)
+
+**The fault.** `final/…` plans for the race's finish line, 21 December 07:00 UTC. After it, the plan has one block left at every tip, so it stopped paying for reliability. In the first 78 to 80 blocks after the race it was level or behind on time in all five duels, worst against `halfHourFee` (47 on time against 58).
+
+**The fix.** `Rolling` in `model_a/duel_policy.py` is the same plan with a finish line that is always 72 blocks away, and a score that covers only our bids on the last 144 blocks. The five new contestants are `steady/…`. They use the same models and steps as `final/…`, which is switched off.
+
+**How the two numbers were chosen.** On two months of history (18 October to 13 December, 9 stand-in opponents, no stage 2) and on the live blocks before the race. 38 pairs were tried on each. Everything from 108 to 216 blocks back and 36 to 108 ahead does about the same, so the choice is not a fine one. "Restart" is a new three-day race every three days.
+
+| History, mean over 9 opponents | One-day windows won | Three-day windows won | Saving |
+|---|---|---|---|
+| Steady, 144 back and 72 ahead | 86% | 93% | 22% |
+| Restart | 65% | 83% | 27% |
+
+**One look at the blocks since the race began** (18 to 22 December, 460 to 462 blocks), which played no part in the choice:
+
+| Duel | On time: steady / them | Cost: steady / them | Saving |
+|---|---|---|---|
+| `fastestFee` | 79.9% / 76.6% | 146.1 / 161.8 sats | 10% |
+| `fastestFee` whole numbers | 80.3% / 76.8% | 149.1 / 169.1 sats | 12% |
+| Core target 2 | 90.5% / 87.7% | 138.4 / 163.3 sats | 15% |
+| Core target 3 | 93.5% / 91.8% | 125.7 / 133.1 sats | 6% |
+| `halfHourFee` | 86.1% / 82.8% | 75.5 / 88.8 sats | 15% |
+
+- **All five won,** and never behind on time over any three days. The price of steadiness is a smaller saving, about 11% on average.
+- **Core target 3 is the thin one:** dearer than Core in a third of the three-day windows, which overlap heavily (460 blocks hold only about one independent three-day stretch).
+- **Still a replay.** The live record of `steady/…` starts empty.
+
+**Live code against the replay.** Fed block by block through a copy of the bid log, the live code makes the same bid as the replay on 94 to 100% of the blocks since the race, with the same on-time counts. The rest differ where the log has gaps.
+
+**The page** now scores `steady/…` from its first block and shows the race result on its own line, as an earlier bidding plan. `experiments/rolling.py` has the study.
