@@ -66,7 +66,7 @@
                 <th scope="col">Service</th>
                 <th scope="col" class="num">Quote<span>sat/vB</span></th>
                 <th scope="col" class="num">On time<span>of blocks</span></th>
-                <th scope="col" class="num">Avg cost<span>sats</span></th>
+                <th scope="col" class="num">Avg fee<span>sat/vB</span></th>
               </tr>
             </thead>
             <tbody id="services"></tbody>
@@ -77,7 +77,7 @@
         <section class="notes">
           <h2>How it’s scored</h2>
           <p id="rule"></p>
-          <p>The entry price is the feerate that about 90% of a block’s transactions paid or beat. It’s an estimate from block data, not a test with real transactions. Cost is for a typical 140 vB transaction.</p>
+          <p>The entry price is the feerate that about 90% of a block’s transactions paid or beat. It’s an estimate from block data, not a test with real transactions. A typical payment is taken as 140 vB.</p>
           <p>Our model uses mempool.space’s data and quotes among its inputs.</p>
           <p>Quotes come from <a href="https://mempool.space">mempool.space</a>, <a href="https://blockstream.info">Blockstream</a> (Bitcoin Core), <a href="https://bitcoinchainfees.strike.me">Strike</a>, <a href="https://github.com/block/bitcoin-augur">Augur</a> and <a href="https://bitcoiner.live">Bitcoiner.live</a>. Bitcoiner.live’s are shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>. The scores are ours.</p>
         </section>

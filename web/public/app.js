@@ -36,6 +36,7 @@ function svg(tag, attrs = {}) {
 }
 
 const rate = (v) => (v == null ? "–" : v.toFixed(2));
+const avgRate = (s) => rate(s.avg_cost / state.data.tx_vsize);   // avg_cost is in sats for a typical payment
 const whole = (v) => Math.round(v).toLocaleString("en");
 const percent = (s) => `${Math.round((100 * s.on_time) / s.scored)}%`;
 const day = (t) => new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -85,10 +86,10 @@ function renderTabs() {
 const DOTS = 24;
 const FEW = 100;   // blocks: below this, on-time rates still move by several points from day to day
 
-function scoredNote(n, suffix = "") {
+function scoredNote(n) {
   const since = day(state.data.since);
   if (!n) return `Our bids started on ${since}. Scores appear once the next blocks are in.`;
-  return `Scored on the same ${n === 1 ? "block" : `${whole(n)} blocks`} since ${since}${suffix}.${n < FEW ? " Too few to judge yet." : ""}`;
+  return `Scored on the same ${n === 1 ? "block" : `${whole(n)} blocks`} since ${since}.${n < FEW ? " Too few to judge yet." : ""}`;
 }
 
 // The race was bid with an earlier plan, so its result stands apart from the running score.
@@ -114,7 +115,7 @@ function renderPay(tab) {
   const need = tab.history.needed.slice(-DOTS);
   const short = new Date(since * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const head = el("div", { className: "head" }, el("span"), el("span", { className: "num" }, "Got in", el("small", {}, `since ${short}`)),
-    el("span", { className: "num" }, "Avg cost", el("small", {}, "sats")), el("span", { className: "num" }, "vs ours"));
+    el("span", { className: "num" }, "Avg fee", el("small", {}, "sat/vB")), el("span", { className: "num" }, "vs ours"));
   // Each of our bids, followed by the services it was tuned against (docs/beat-mempool-core-log.md).
   const scored = tab.services.filter((s) => s.scored && tab.history.bids[s.id]);
   const mine = scored.filter((s) => s.ours);
@@ -134,7 +135,7 @@ function renderPay(tab) {
     const name = el("span", {}, s.name, ...(s.ours && mine.length > 1 ? [el("small", {}, s.detail)] : []));
     const cls = (s.ours ? (s === mine[0] ? "row ours" : "row ours group") : "row") + (chart ? " flat" : "");
     return el("div", { className: cls }, name,
-      el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, whole(s.avg_cost)),
+      el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, avgRate(s)),
       el("span", { className: "num" }, vs), ...(chart ? [] : [dots]));
   });
   $("record").replaceChildren(...(rows.length ? [head, ...rows] : []));
@@ -144,7 +145,7 @@ function renderPay(tab) {
   $("plot").hidden = !chart;
   blockReadout(tab, groups, need);
   if (chart) renderChart(tab);
-  $("record-note").textContent = scoredNote(ours.scored, `, for a ${tx_vsize} vB payment`);
+  $("record-note").textContent = scoredNote(ours.scored);
   $("race-note").textContent = raceNote(tab);
 
   const rest = tab.services.filter((s) => s.ours_there && s.quote != null);
@@ -225,8 +226,8 @@ function renderServices(tab) {
     if (s.ours_there && s.scored < FEW) row.append(el("td", { className: "num none", colSpan: 2 }, s.scored ? `${s.scored} of ${FEW} blocks so far` : "Not scored yet"));
     else if (s.ours_there) row.append(
       el("td", { className: "num" }, percent(s), el("span", {}, `ours ${percent(s.ours_there)}`)),
-      el("td", { className: "num" }, whole(s.avg_cost), el("span", {}, `ours ${whole(s.ours_there.avg_cost)}`)));
-    else if (s.scored) row.append(el("td", { className: "num" }, percent(s)), el("td", { className: "num" }, whole(s.avg_cost)));
+      el("td", { className: "num" }, avgRate(s), el("span", {}, `ours ${avgRate(s.ours_there)}`)));
+    else if (s.scored) row.append(el("td", { className: "num" }, percent(s)), el("td", { className: "num" }, avgRate(s)));
     else row.append(el("td", { className: "num none", colSpan: 2 }, "Not scored yet"));
     return row;
   }));
