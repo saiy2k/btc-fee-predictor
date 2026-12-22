@@ -47,7 +47,7 @@ Cloud Scheduler, every 6 hours ─> Cloud Run: retrain ──> Cloud Storage (mo
 
 Cloud Run rather than Cloud Functions, because LightGBM needs a system library (OpenMP) that Functions may not include. One container image can serve both jobs.
 
-`web/tools/board.py --watch` writes `web/public/data/board.json` from `live/bids.sqlite` at every block, in the shape of `board/latest`. The page reads it every 30 seconds, and falls back to `sample.json` when it is missing. Moving to Firestore means changing one function, `load()` in `web/public/app.js`.
+`web/tools/board.py --watch` (a login agent, `live/launchd.sh`) writes `web/public/data/board.json` from `live/bids.sqlite` at every block, in the shape of `board/latest`. The page reads it every 30 seconds, and falls back to `sample.json` when it is missing. Moving to Firestore means changing one function, `load()` in `web/public/app.js`.
 
 ## 3. Steps
 

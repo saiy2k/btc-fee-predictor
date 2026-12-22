@@ -18,8 +18,8 @@ ROOT = LIVE.parent
 
 
 def procs() -> str:
-    out = subprocess.run(["pgrep", "-fl", "live.collector|live.retrain_loop|keepalive.sh"], capture_output=True, text=True).stdout
-    names = {"collector": "live.collector" in out, "retrain loop": "live.retrain_loop" in out,
+    out = subprocess.run(["pgrep", "-fl", "live.collector|live.retrain_loop|board.py|keepalive.sh"], capture_output=True, text=True).stdout
+    names = {"collector": "live.collector" in out, "retrain loop": "live.retrain_loop" in out, "board": "board.py" in out,
              "watchdogs": out.count("keepalive.sh")}
     return ", ".join(f"{k}: {v}" for k, v in names.items())
 
