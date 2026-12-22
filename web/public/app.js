@@ -21,7 +21,7 @@ const REFRESH_MS = 60_000;
 const STALE_MIN = 15;   // the publisher confirms the newest block every 5 minutes, however long the block takes
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null, stale: false, tab: null, horizon: null, hidden: {} };   // tab: a horizon or "more"; hidden: competitors taken off the chart, per horizon
+const state = { data: null, stale: false, tab: null, horizon: null, visual: "dots", hidden: {} };   // tab: a horizon or "more"; visual: dots or chart, on the main view; hidden: competitors taken off the chart, per horizon
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -120,6 +120,7 @@ function renderPay(tab) {
   const mine = scored.filter((s) => s.ours);
   const match = (s) => mine.find((o) => o.id === s.against) ?? ours;
   const groups = mine.map((o) => [o, ...scored.filter((s) => !s.ours && match(s) === o)]);
+  const chart = state.visual === "chart" && mine.length > 0;
   const rows = groups.flatMap((g, gi) => g.map((s) => [s, gi])).map(([s, gi]) => {
     const bids = tab.history.bids[s.id].slice(-DOTS);
     const got = bids.filter((v, i) => v >= need[i]).length;
@@ -131,13 +132,18 @@ function renderPay(tab) {
     const diff = Math.round(100 * (s.avg_cost / match(s).avg_cost - 1));   // about the row's service, like the other columns
     const vs = s.ours ? "" : diff === 0 ? "the same" : `${Math.abs(diff)}% ${diff < 0 ? "less" : "more"}`;
     const name = el("span", {}, s.name, ...(s.ours && mine.length > 1 ? [el("small", {}, s.detail)] : []));
-    const cls = s.ours ? (s === mine[0] ? "row ours" : "row ours group") : "row";
+    const cls = (s.ours ? (s === mine[0] ? "row ours" : "row ours group") : "row") + (chart ? " flat" : "");
     return el("div", { className: cls }, name,
       el("span", { className: "num" }, percent(s)), el("span", { className: "num" }, whole(s.avg_cost)),
-      el("span", { className: "num" }, vs), dots);
+      el("span", { className: "num" }, vs), ...(chart ? [] : [dots]));
   });
   $("record").replaceChildren(...(rows.length ? [head, ...rows] : []));
+  $("visual").hidden = !rows.length;
+  $("visual").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.visual === state.visual));
+  $("dots-key").hidden = chart;
+  $("plot").hidden = !chart;
   blockReadout(tab, groups, need);
+  if (chart) renderChart(tab);
   $("record-note").textContent = scoredNote(ours.scored, `, for a ${tx_vsize} vB payment`);
   $("race-note").textContent = raceNote(tab);
 
@@ -239,10 +245,11 @@ function renderChart(tab) {
   const rivals = tab.services.filter((s) => !s.ours && tab.history.bids[s.id]).map((s, i) => ({ ...s, color: `--rival-${i + 1}` }));
   const hidden = (state.hidden[tab.id] ??= new Set());
 
-  // About 14px per block, at most 48 blocks: room to breathe between the dots.
+  // The main view shows the same blocks as its dots. Details: about 14px per block, at most 48 blocks.
   const W = $("chart").clientWidth, narrow = W < 520;
   const H = narrow ? 280 : 320, left = 30, right = 40, top = 20, bottom = 48;
-  const n = Math.max(1, Math.min(tab.history.tips.length + 1, 48, Math.floor((W - left - right) / (narrow ? 12 : 14))));
+  const most = state.tab === "more" ? Math.min(48, Math.floor((W - left - right) / (narrow ? 12 : 14))) : DOTS + 1;
+  const n = Math.max(1, Math.min(tab.history.tips.length + 1, most));
   // The last column is now: everyone's current quote, before its block's entry price is known.
   const cut = (v) => (n > 1 ? v.slice(-(n - 1)) : []);
   const tips = [...cut(tab.history.tips), state.data.tip.height], need = [...cut(tab.history.needed), NaN];
@@ -397,7 +404,9 @@ function render() {
   const more = state.tab === "more";
   $("pay").hidden = more;
   $("more").hidden = !more;
+  $(more ? "horizons" : "record").after($("plot"));   // one chart, shown in either view
   if (more) {
+    $("plot").hidden = false;
     renderHorizons();
     renderChart(currentTab());
     renderServices(currentTab());
@@ -424,10 +433,11 @@ try {
   state.tab = (views().find((t) => t.id === wanted) ?? views()[0]).id;
   state.horizon = state.tab === "more" ? state.data.tabs[0].id : state.tab;
   $("board").hidden = false;
+  $("visual").querySelectorAll("button").forEach((b) => { b.onclick = () => { state.visual = b.dataset.visual; render(); }; });
   render();
   let width = $("chart").clientWidth;
   addEventListener("resize", () => {
-    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; if (state.tab === "more") renderChart(currentTab()); }
+    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; if (!$("plot").hidden) renderChart(currentTab()); }
   });
   addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
   if (!state.data.sample) {

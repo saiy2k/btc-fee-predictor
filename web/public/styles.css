@@ -88,6 +88,7 @@ a { color: inherit; }
 .record .ours > span { font-weight: 600; }
 .record .row small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 .record .group > span:not(.trail) { padding-top: 32px; }
+.record .flat > span { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .record .trail { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 0 14px; border-bottom: 1px solid var(--line); }
 .dots { display: flex; gap: 5px; }
 .record .count { font-size: 13px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -100,10 +101,12 @@ a { color: inherit; }
 .key.late-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
 #record-note, #unscored { margin-top: 8px; }
 
-/* the details view's next block / within 3 blocks switch */
+/* the dots / chart switch, and the details view's next block / within 3 blocks switch */
 .switch { display: inline-flex; margin-top: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; }
 .switch button { padding: 4px 12px; border-radius: 4px; font-size: 14px; color: var(--muted); }
 .switch button[aria-pressed="true"] { background: var(--zone); color: var(--ink); }
+
+#visual { margin: 0 0 16px; }
 
 /* the services */
 table { width: 100%; border-collapse: collapse; }

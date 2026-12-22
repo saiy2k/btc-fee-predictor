@@ -33,8 +33,12 @@
         </section>
 
         <section>
+          <div id="visual" class="switch" role="group" aria-label="Show recent blocks as">
+            <button type="button" data-visual="dots">Dots</button>
+            <button type="button" data-visual="chart">Chart</button>
+          </div>
           <div id="record" class="record"></div>
-          <p class="muted small key-line"><span><i class="key ok"></i> Got in</span><span><i class="key late-dot"></i> Too low</span><span>One dot per block, newest on the right</span></p>
+          <p id="dots-key" class="muted small key-line"><span><i class="key ok"></i> Got in</span><span><i class="key late-dot"></i> Too low</span><span>One dot per block, newest on the right</span></p>
           <p id="record-note" class="muted small"></p>
           <p id="unscored" class="muted small"></p>
           <p id="race-note" class="muted small"></p>
@@ -44,7 +48,7 @@
       <div id="more" hidden>
         <div id="horizons" class="switch" role="group" aria-label="How soon"></div>
 
-        <section class="plot">
+        <section id="plot" class="plot">
           <h2 id="chart-title" class="muted"></h2>
           <div id="legend" class="legend"></div>
           <div id="chart" class="chart"></div>
