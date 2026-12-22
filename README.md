@@ -130,7 +130,7 @@ A check that the planned migration game separates good and bad strategies: 1,709
 | `live/` | The live benchmark: collector, contestants, scorer, report and the retrain loop. `live/record/` holds the compressed bid log up to the end of the race |
 | `web/` | The fee page: plain HTML, CSS and JavaScript, and the script that builds its data |
 | `game/` | Save the Sats rules, fixed strategies, the hindsight oracle and the score-spread check |
-| `tests/` | 161 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
+| `tests/` | 167 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
 | `reports/`, `research_notes/` | A survey of Bitcoin post-quantum proposals, written for the migration game |
 | `PLAN.md`, `TECH_DESIGN.md`, `docs/` | The original plan and design, the log of the 14 December run, the log of the race, and the plan for the web page |
 

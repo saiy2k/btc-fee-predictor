@@ -40,14 +40,18 @@ Cloud Scheduler, every 6 hours ─> Cloud Run: retrain ──> Cloud Storage (mo
 | Part | Job |
 |---|---|
 | **Firebase Hosting** | Serves `web/public`: plain HTML, CSS and JavaScript, no build step |
-| **Firestore** | `board/latest`: everything the page needs in one document, about 12 KB. Also the blocks, bids and scores that `live/bids.sqlite` holds today |
-| **Predict** (Cloud Run) | Checks for a new block. If there is one: collects all quotes at the same moment, makes our bid, scores earlier bids, rewrites `board/latest` |
+| **Firestore** | `Fee_board/latest`: everything the page needs in one document, about 12 KB. Also the blocks, bids and scores that `live/bids.sqlite` holds today |
+| **Predict** (Cloud Run) | Checks for a new block. If there is one: collects all quotes at the same moment, makes our bid, scores earlier bids, rewrites `Fee_board/latest` |
 | **Retrain** (Cloud Run job) | Refreshes the data, retrains, and replaces the live model only if the new one is better |
 | **Cloud Storage** | Model files and training tables (about 320 MB processed today, plus raw data) |
 
 Cloud Run rather than Cloud Functions, because LightGBM needs a system library (OpenMP) that Functions may not include. One container image can serve both jobs.
 
-`web/tools/board.py --watch` (a login agent, `live/launchd.sh`) writes `web/public/data/board.json` from `live/bids.sqlite` at every block, in the shape of `board/latest`. The page reads it every 30 seconds, and falls back to `sample.json` when it is missing. Moving to Firestore means changing one function, `load()` in `web/public/app.js`.
+`web/tools/board.py --watch` (a login agent, `live/launchd.sh`) builds the board from `live/bids.sqlite` at every block. With `--publish` it also sends it to Firestore, as one document, using the Mac's `gcloud` sign-in. The public page reads that document every minute while someone is looking at it. A page opened from localhost reads `web/public/data/board.json` instead, or `sample.json` when that is missing.
+
+**Out of date.** A block can take over an hour, so an old block alone doesn't mean something broke. Every 5 minutes the board checks that its newest block is still the chain's newest, and records when it last was (`checked_at`). After 15 minutes without that, the page shows an "Out of date" warning, whatever stopped: the collector, the board, the network or the Mac.
+
+**Where it lives.** Site `btc-fee-predictor` in the Firebase project `sat-the-standard`, which other sites share. `firebase.json` covers this site only and has no database rules on purpose: the project's rules (anyone reads, nobody writes from a browser) already fit. A preview link: `firebase hosting:channel:deploy review`. The public address: `firebase deploy --only hosting`.
 
 ## 3. Steps
 
@@ -57,13 +61,13 @@ Cloud Run rather than Cloud Functions, because LightGBM needs a system library (
 | 2 | **Recorder** for the services not logged yet. A separate process that only reads the race's data | Their quotes are saved at every block |
 | 3 | **Verdict** of the race (ends 21 December, 07:00 UTC), then merge the model's branch | The result is in the run log |
 | 4 | **Rolling bids.** The bidding plan steers towards the race's end time. It needs a rolling window instead, tested on the recorded blocks. Built and tested on 22 December (run log, section 46) | It does as well as the race version on past blocks |
-| 5 | **Go live from the Mac.** The collector writes `board/latest` to Firestore and the page reads it | The public page updates within a minute or so of each block |
+| 5 | **Go live from the Mac.** The board builder writes `Fee_board/latest` to Firestore and the page reads it. Built on 22 December, on a preview link first | The public page updates within a minute or so of each block |
 | 6 | **Move to Cloud Run.** Bid log to Firestore, container image, two schedules. Run it beside the Mac for a few days | Both make the same bids from the same inputs, and few blocks are missed |
 | 7 | **Switch over** and stop the Mac processes | A week without gaps |
 
 Step 2 is worth doing early: past quotes can't be recovered, so those scores only start when it does.
 
-**Only you can do:** create the Firebase project, sign in on the command line, and turn on the Blaze plan with a budget alert (needed at step 6, not before).
+**Only you can do:** set a budget alert on the Firebase project. It is on the paid plan already, so use above the free limits is billed.
 
 ## 4. Cost
 
@@ -76,7 +80,7 @@ Estimates from the published prices, not measured.
 | Predict and retrain on Cloud Run | $0 to $6 |
 | Cloud Storage, Scheduler (3 free schedules), image storage | probably under $1 |
 
-An open page reads Firestore about 144 times a day, once per block.
+A page kept in view all day reads Firestore 1,440 times, once a minute, so about 35 such pages fit in the free reads. The project's other sites share that limit.
 
 ## 5. Risks and open questions
 

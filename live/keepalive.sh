@@ -3,14 +3,14 @@
 #
 #   nohup live/keepalive.sh collector >/dev/null 2>&1 &
 #   nohup live/keepalive.sh retrain >/dev/null 2>&1 &
-#   nohup live/keepalive.sh board >/dev/null 2>&1 &     # rebuilds the fee page's board.json on each new block
+#   nohup live/keepalive.sh board >/dev/null 2>&1 &     # rebuilds the fee page's data on each new block and publishes it
 #
 # Normally launchd runs all three as login agents instead (live/launchd.sh), so they also survive a restart.
 cd "$(dirname "$0")/.." || exit 1
 case "$1" in
   collector) cmd="uv run python -m live.collector"; log=live/collector.log ;;
   retrain)   cmd="uv run python -m live.retrain_loop --hours 6"; log=logs/retrain.log ;;
-  board)     cmd="python3 -u web/tools/board.py --watch"; log=logs/board.log ;;
+  board)     cmd="python3 -u web/tools/board.py --watch --publish"; log=logs/board.log ;;
   *) echo "usage: $0 collector|retrain|board" >&2; exit 2 ;;
 esac
 while true; do

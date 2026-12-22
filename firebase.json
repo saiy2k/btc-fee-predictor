@@ -1,0 +1,10 @@
+{
+  "hosting": {
+    "site": "btc-fee-predictor",
+    "public": "web/public",
+    "ignore": ["**/.*", "data/**", "designs.*"],
+    "headers": [
+      { "source": "**", "headers": [{ "key": "Cache-Control", "value": "max-age=300" }] }
+    ]
+  }
+}

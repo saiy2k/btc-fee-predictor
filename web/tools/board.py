@@ -2,19 +2,27 @@
 
     python3 web/tools/board.py [bids.sqlite]           # web/public/data/board.json, once
     python3 web/tools/board.py [bids.sqlite] --watch   # again at every new block
-    python3 web/tools/board.py [bids.sqlite] --sample  # web/public/data/sample.json, the page's fallback
+    python3 web/tools/board.py [bids.sqlite] --watch --publish   # and send it to Firestore, for the public page
+    python3 web/tools/board.py [bids.sqlite] --sample  # web/public/data/sample.json, the local page's fallback
 
 Reads the log read-only. On-time rates and costs cover the time since our steady bids started, on the blocks every
 scored service of a tab has an outcome for. The race of 18 to 21 December 2026 was bid with another plan
 (final/...), so its result is given apart, as "race". Services the collector does not log yet get the quote
-they give right now and no score. The file has the shape the live backend will publish (docs/webapp-plan.md).
+they give right now and no score.
+
+"checked_at" is when our newest block was last known to be the chain's newest. A block can take over an hour, so the
+page can't tell a slow block from a stopped collector by the block's age. While watching, the height is checked against
+the chain every few minutes, and the page warns once checked_at gets old, whether the collector, this script, the
+network or the whole computer has stopped.
 """
 
 import argparse
 import json
 import math
 import os
+import shutil
 import sqlite3
+import subprocess
 import time
 import urllib.request
 from pathlib import Path
@@ -22,6 +30,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "web" / "public" / "data"
 POLL_SECONDS = 10
+CHECK_SECONDS = 300   # how often the chain's height is checked; web/public/app.js warns after 15 minutes without
+RETRY_SECONDS = 60
+# Anyone may read this document, nobody may write it without the project owner's sign-in (gcloud's, as in live/backup.py).
+FIRESTORE = "https://firestore.googleapis.com/v1/projects/sat-the-standard/databases/(default)/documents/Fee_board/latest"
 RACE = (1797577200, 1797836400)     # 18 Dec 2026 07:00 UTC to 21 Dec 07:00 UTC
 TX_VSIZE = 140        # the same as core/cost.py: this script runs on its own, without the package
 CHART_BLOCKS = 72
@@ -117,7 +129,7 @@ def build(con, sample):
             "bids": {sid: [round(b[h], 4) for h in shown] for sid, b in bids.items()}}})
     return {"sample": sample, "generated_at": int(time.time()), "tx_vsize": TX_VSIZE, "since": int(since),
             "race": {"start": RACE[0], "end": RACE[1]},
-            "tip": {"height": tip, "seen_at": int(seen)}, "tabs": tabs}
+            "checked_at": int(seen), "tip": {"height": tip, "seen_at": int(seen)}, "tabs": tabs}
 
 
 def latest(con):
@@ -125,10 +137,63 @@ def latest(con):
     return con.execute("select max(tip_height) from bids where contestant = 'steady/h3-vs-core3'").fetchone()[0]
 
 
-def write(board, out):
+def chain_height():
+    """The chain's newest block according to a public server; None if none answers."""
+    for url in ("https://mempool.space/api/blocks/tip/height", "https://blockstream.info/api/blocks/tip/height"):
+        try:
+            return int(get(url))
+        except Exception as e:
+            print("no height:", e)
+    return None
+
+
+def publish(board):
+    """Send the board to Firestore; False if that failed."""
+    try:
+        exe = shutil.which("gcloud") or str(Path.home() / "google-cloud-sdk" / "bin" / "gcloud")
+        token = subprocess.run([exe, "auth", "print-access-token"], check=True, capture_output=True, text=True, timeout=60).stdout.strip()
+        body = {"fields": {"board": {"stringValue": json.dumps(board, separators=(",", ":"))}}}
+        req = urllib.request.Request(FIRESTORE, json.dumps(body).encode(), method="PATCH",
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=20):
+            return True
+    except Exception as e:
+        print(time.strftime("%H:%M:%S"), "not published, will retry:", e)
+        return False
+
+
+class Watch:
+    """Keeps the board on the newest block; step() is called every few seconds."""
+
+    def __init__(self, latest, build, save, publish=None, chain_height=chain_height):
+        self.latest, self.build, self.save, self.publish, self.chain_height = latest, build, save, publish, chain_height
+        self.board, self.asked, self.tried, self.pending = None, 0, 0, False
+
+    def step(self, now):
+        tip = self.latest()
+        if tip is not None and (self.board is None or tip != self.board["tip"]["height"]):
+            self.board, self.asked, self.tried, self.pending = self.build(), 0, 0, True
+            self.save(self.board)
+        if self.board is None:
+            return
+        if now - self.board["checked_at"] >= CHECK_SECONDS and now - self.asked >= RETRY_SECONDS:
+            self.asked = now
+            height = self.chain_height()
+            if height is not None and height <= self.board["tip"]["height"]:
+                self.board["checked_at"], self.tried, self.pending = int(now), 0, True
+                self.save(self.board)
+        if self.publish and self.pending and now - self.tried >= RETRY_SECONDS:
+            self.tried = now
+            self.pending = not self.publish(self.board)
+
+
+def save(board, out):
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(board, indent=1) + "\n")
     os.replace(tmp, out)    # the page never reads a half-written file
+
+
+def report(board, out):
     print(time.strftime("%H:%M:%S"), "block", board["tip"]["height"], "->", out.relative_to(ROOT))
     for t in board["tabs"]:
         print(" ", t["label"], t["services"][0]["scored"], "blocks")
@@ -141,14 +206,21 @@ def main():
     p.add_argument("db", nargs="?", default=ROOT / "live" / "bids.sqlite", type=Path)
     p.add_argument("--watch", action="store_true", help="rewrite the board at every new block")
     p.add_argument("--sample", action="store_true", help="write sample.json instead of board.json")
+    p.add_argument("--publish", action="store_true", help="also send the board to Firestore, for the public page")
     a = p.parse_args()
+    if a.sample and (a.watch or a.publish):
+        p.error("--sample is written once, and never published")
     out = DATA / ("sample.json" if a.sample else "board.json")
     con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
-    done = None
+
+    def fresh():
+        board = build(con, a.sample)
+        report(board, out)
+        return board
+
+    watch = Watch(lambda: latest(con), fresh, lambda board: save(board, out), publish if a.publish else None)
     while True:
-        if (tip := latest(con)) is not None and tip != done:
-            write(build(con, a.sample), out)
-            done = tip
+        watch.step(time.time())
         if not a.watch:
             return
         time.sleep(POLL_SECONDS)

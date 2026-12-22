@@ -1,8 +1,15 @@
 // The fee board. Everything on the page comes from one object, the shape of data/sample.json.
 
-// The only place that knows where the data comes from: later this reads Firestore's board/latest.
-// data/board.json is written by web/tools/board.py from the live bid log; without it, the sample.
+// The only place that knows where the data comes from. web/tools/board.py writes it at every block: to Firestore for
+// the public page, and to data/board.json for a local one, which falls back to the sample.
+const LIVE = "https://firestore.googleapis.com/v1/projects/sat-the-standard/databases/(default)/documents/Fee_board/latest";
+const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 async function load() {
+  if (!LOCAL) {
+    const r = await fetch(LIVE, { cache: "no-store" });
+    if (!r.ok) throw new Error(`Firestore: HTTP ${r.status}`);
+    return JSON.parse((await r.json()).fields.board.stringValue);
+  }
   for (const file of ["data/board.json", "data/sample.json"]) {
     const r = await fetch(file, { cache: "no-cache" });
     if (r.ok) return r.json();
@@ -10,10 +17,11 @@ async function load() {
   }
   throw new Error("no fee data");
 }
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 60_000;
+const STALE_MIN = 15;   // the publisher confirms the newest block every 5 minutes, however long the block takes
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null, tab: null, horizon: null, hidden: {} };   // tab: a horizon or "more"; hidden: competitors taken off the chart, per horizon
+const state = { data: null, stale: false, tab: null, horizon: null, hidden: {} };   // tab: a horizon or "more"; hidden: competitors taken off the chart, per horizon
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -40,8 +48,13 @@ function ago(t) {
   return `${Math.round(min / 60)} hours ago`;
 }
 
+const isStale = () => !state.data.sample && Date.now() / 1000 - state.data.checked_at > STALE_MIN * 60;
+
 function renderStatus() {
-  const { tip, sample } = state.data;
+  const { tip, sample, checked_at } = state.data;
+  $("stale").hidden = !state.stale;
+  $("stale-note").textContent = state.stale
+    ? `Updates stopped ${ago(checked_at)}, on ${day(checked_at)} at ${clock(checked_at)} UTC. Fees have probably changed since, so don’t use these to pay.` : "";
   const block = `Block ${tip.height.toLocaleString("en")}`;
   $("status").textContent = sample
     ? `Sample data from ${day(tip.seen_at)}, ${clock(tip.seen_at)} UTC · ${block}`
@@ -94,7 +107,7 @@ function raceNote(tab) {
 function renderPay(tab) {
   const { tx_vsize, since } = state.data;
   const ours = tab.services.find((s) => s.ours);
-  $("ask").textContent = tab.k === 1 ? "To get into the next block, pay" : `To get in within the next ${tab.k} blocks, pay`;
+  $("ask").textContent = state.stale ? "Our last bid, now out of date" : tab.k === 1 ? "To get into the next block, pay" : `To get in within the next ${tab.k} blocks, pay`;
   $("hero").textContent = rate(ours.quote);
   $("typical").textContent = ours.quote == null ? "" : `About ${whole(ours.quote * tx_vsize)} sats for a typical payment`;
 
@@ -370,6 +383,8 @@ function select(id) {
 }
 
 function render() {
+  state.stale = isStale();
+  $("board").classList.toggle("stale", state.stale);
   renderStatus();
   renderTabs();
   const more = state.tab === "more";
@@ -382,17 +397,18 @@ function render() {
   } else renderPay(currentTab());
 }
 
-// A new block redraws the board; otherwise only the "min ago" moves. A failed check keeps what is shown.
+// A new block, or going out of date, redraws the board; otherwise only the "min ago" moves. A failed check keeps what
+// is shown, which then goes out of date by itself. A page nobody is looking at doesn't ask.
 async function refresh() {
+  if (document.hidden) return;
+  const before = state.data.generated_at;
   try {
-    const data = await load();
-    if (data.generated_at === state.data.generated_at) return renderStatus();
-    state.data = data;
-    render();
+    state.data = await load();
   } catch (e) {
     console.warn(e);
-    renderStatus();
   }
+  if (state.data.generated_at !== before || isStale() !== state.stale) render();
+  else renderStatus();
 }
 
 try {
@@ -407,7 +423,10 @@ try {
     if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; if (state.tab === "more") renderChart(currentTab()); }
   });
   addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
-  if (!state.data.sample) setInterval(refresh, REFRESH_MS);
+  if (!state.data.sample) {
+    setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+  }
 } catch (e) {
   console.error(e);
   $("board").hidden = true;
