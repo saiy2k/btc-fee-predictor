@@ -1,0 +1,31 @@
+rules_version = '2';
+
+// Rules for the whole sat-the-standard database, which several sites share. Deploying replaces all of them.
+// Anything not listed is closed to browsers. Servers and gcloud sign-ins bypass these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // btc-fee-predictor
+    match /Fee_board/latest {
+      allow get: if true;
+    }
+
+    // sats-in-inr and sat-the-standard
+    match /BTCPrices/{doc} {
+      allow read: if true;
+    }
+
+    // nostr-web-pulse
+    match /Nostr_domains/{doc} {
+      allow read: if true;
+    }
+    match /Nostr_urls/{doc} {
+      allow read: if true;
+    }
+    match /Nostr_reactions/{doc} {
+      allow read: if true;
+    }
+    match /Nostr_zaps/{doc} {
+      allow read: if true;
+    }
+  }
+}
