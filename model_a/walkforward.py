@@ -39,7 +39,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-from live.scorer import TX_VSIZE
+from core.cost import TX_VSIZE
 from model_a.wide import load_wide
 
 TARGET = 0.76

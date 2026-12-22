@@ -12,9 +12,8 @@ from __future__ import annotations
 import sqlite3
 import time
 
+from core.cost import TX_VSIZE
 from core.threshold import is_full, threshold
-
-TX_VSIZE = 140  # the one transaction size every contestant is quoted for
 
 
 def score_matured(con: sqlite3.Connection) -> int:

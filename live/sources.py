@@ -89,10 +89,12 @@ class Sources:
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 404:
                     raise                      # a block it does not know yet, which is no fault
                 ways = self.ways.get(server, [])
-                if isinstance(e, httpx.TransportError) and ways[:1] == [way]:     # no other thread has moved on already
+                asked_now = ways[:1] == [way]              # False once another thread has turned to the other address
+                if asked_now and isinstance(e, httpx.TransportError):
                     self.ways[server] = [*ways[1:], way]
                 if not left:
-                    self.rate(server, SILENT)
+                    if asked_now:              # a late failure at an address we have left says nothing of the one we ask now:
+                        self.rate(server, SILENT)          # the server may have answered there since
                     raise
         if self.standing.get(server) == SILENT:
             self.rate(server, DOUBTFUL)

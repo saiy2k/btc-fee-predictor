@@ -32,9 +32,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from experiments.opponents import DB, min_next, thresholds
-from live.scorer import TX_VSIZE
+from core.cost import TX_VSIZE
 from model_a.duel_policy import Rolling, outlook, prospects_of, replay_race, replay_rolling
+from model_a.opponents import DB, min_next, thresholds
 
 OUT = Path(__file__).resolve().parent / "results"
 TEAMS = ("duel6", "duel5", "duel4", "duel3", "duel2")

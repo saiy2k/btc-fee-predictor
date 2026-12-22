@@ -23,11 +23,12 @@ import pandas as pd
 
 from experiments.duel_replay import aligned
 from experiments.duel_sim import TRIAL_TIPS, WARM_TIPS, chunks, string
-from experiments.opponents import DB, DUELS
+from experiments.opponents import DUELS
 from experiments.stage2_eval import cross_stage2
 from live.contestants import SPEC
 from model_a import stage2
 from model_a.duel_policy import Duel, Race, compare, hindsight_lam, outlook, replay, replay_race
+from model_a.opponents import DB
 from model_a.stage2_live import MIXED_RECIPES
 
 OUT = Path(__file__).resolve().parent / "results"

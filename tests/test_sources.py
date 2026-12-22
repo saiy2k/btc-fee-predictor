@@ -1,6 +1,7 @@
 """How the feeds are asked (live/sources.py): several of mempool.space's servers at once, the best answer counts."""
 
 import json
+import threading
 import time
 
 import httpx
@@ -124,6 +125,25 @@ def safe_ask(net, server):
         return net.ask(server, TIP)
     except httpx.HTTPError:
         return None
+
+
+def test_a_late_failure_at_the_old_address_does_not_silence_a_server_that_has_answered_since(net, monkeypatch):
+    addresses(monkeypatch, A, A6)
+    net.find_servers()
+    asked, give_up = threading.Event(), threading.Event()
+
+    def hang():
+        asked.set()
+        give_up.wait(5)
+        return HANGS
+    net.say |= {(A, TIP): hang, (A6, TIP): "a"}
+    slow = net.pool.submit(safe_ask, net, A)     # one question is still waiting at the first address...
+    assert asked.wait(5)
+    net.say[(A, TIP)] = HANGS
+    assert safe_ask(net, A) is None and net.ask(A, TIP) == b"a"     # ...when another fails there, and a third is answered at the other
+    assert net.standing[A] == DOUBTFUL
+    give_up.set()
+    assert slow.result() is None and net.standing[A] == DOUBTFUL and net.ways == {A: [A6, A]}
 
 
 def test_without_dns_the_known_servers_stay(net, monkeypatch):

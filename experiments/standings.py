@@ -20,9 +20,9 @@ import math
 import sqlite3
 from pathlib import Path
 
+from core.cost import TX_VSIZE
 from core.threshold import threshold
-from experiments.opponents import DB
-from live.scorer import TX_VSIZE
+from model_a.opponents import DB
 
 SPECS = Path(__file__).resolve().parent.parent / "live" / "contestants.json"
 

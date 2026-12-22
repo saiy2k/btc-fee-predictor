@@ -18,10 +18,11 @@ from pathlib import Path
 import numpy as np
 
 from experiments.duel_replay import aligned
-from experiments.opponents import DB, DUELS
+from experiments.opponents import DUELS
 from model_a import stage2
 from model_a.duel import MIXED
 from model_a.duel_policy import Duel, compare, hindsight_lam, replay
+from model_a.opponents import DB
 
 
 def pairs(F1, grid, proj, k, thr):

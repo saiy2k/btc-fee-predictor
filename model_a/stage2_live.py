@@ -19,10 +19,10 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments.opponents import DB, load
 from model_a import stage2
 from model_a.duel import MIXED, walk
 from model_a.duel_live import LIVE_RECIPES
+from model_a.opponents import DB, load
 
 MODELS = Path(__file__).resolve().parent.parent / "models"
 MIXED_RECIPES = {"q": "r14w_hl8_q", "b": "r14w_hl8_b"}
