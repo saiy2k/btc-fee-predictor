@@ -57,6 +57,7 @@ h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 h2 { font-size: 16px; font-weight: 600; }
 section { margin-top: 48px; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; }
 :focus-visible { outline: 2px solid var(--ours); outline-offset: 3px; border-radius: 2px; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; }
@@ -115,6 +116,7 @@ th span { display: block; font-size: 12px; }
 .services thead th { padding-top: 0; padding-bottom: 8px; }
 .services tbody th { color: var(--ink); font-size: 16px; }
 .services tbody th span { color: var(--muted); font-size: 13px; }
+.services td span { display: block; font-size: 13px; color: var(--muted); }
 .services tr.ours { background: var(--ours-wash); }
 .services tr.ours th, .services tr.ours td { font-weight: 600; }
 .services tr.ours th span { font-weight: 400; }

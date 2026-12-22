@@ -6,9 +6,9 @@
     python3 web/tools/board.py [bids.sqlite] --sample  # web/public/data/sample.json, the local page's fallback
 
 Reads the log read-only. On-time rates and costs cover the time since our steady bids started, on the blocks every
-scored service of a tab has an outcome for. The race of 18 to 21 December 2026 was bid with another plan
-(final/...), so its result is given apart, as "race". Services the collector does not log yet get the quote
-they give right now and no score.
+logged service of a tab has an outcome for. The race of 18 to 21 December 2026 was bid with another plan
+(final/...), so its result is given apart, as "race". The services live/quotes.py records are scored on the blocks
+they share with our headline bid, whose own score on those same blocks is given next to theirs, as "ours_there".
 
 "checked_at" is when our newest block was last known to be the chain's newest. A block can take over an hour, so the
 page can't tell a slow block from a stopped collector by the block's age. While watching, the height is checked against
@@ -62,28 +62,30 @@ def get(url):
         return json.load(r)
 
 
-def unlogged():
-    """(tab, id, name, detail, sat/vB) from the services the collector does not log yet."""
-    def attempt(f):
-        try:
-            return f()
-        except Exception as e:
-            print("no quote:", e)
-            return None
-    bitgo = attempt(lambda: get("https://www.bitgo.com/api/v2/btc/tx/fee")["feeByBlockTarget"]) or {}
-    strike = attempt(lambda: get("https://bitcoinchainfees.strike.me/v1/fee-estimates")["fee_by_block_target"]) or {}
-    cypher = attempt(lambda: get("https://api.blockcypher.com/v1/btc/main")) or {}
-    augur = attempt(lambda: get("https://pricing.bitcoin.block.xyz/fees")["estimates"]["3"]["probabilities"]) or {}
-    live = attempt(lambda: get("https://bitcoiner.live/api/fees/estimates/latest")["estimates"]["30"]) or {}
-    kvb = lambda v: None if v is None else v / 1000
-    return [
-        ("next", "bitgo", "BitGo", "1-block target", kvb(bitgo.get("1"))),
-        ("next", "strike", "Strike", "1-block target", kvb(strike.get("1"))),
-        ("next", "blockcypher", "BlockCypher", "\u201chigh\u201d, target not stated", kvb(cypher.get("high_fee_per_kb"))),
-        ("three", "augur", "Augur", "3 blocks, 80% confidence", augur.get("0.80", {}).get("fee_rate")),
-        ("three", "bitgo", "BitGo", "3-block target", kvb(bitgo.get("3"))),
-        ("three", "bitcoiner", "Bitcoiner.live", "30 minutes", live.get("sat_per_vbyte")),
-    ]
+# What live/quotes.py records: (tab, id, name, detail, the quote in sat/vB in the service's answer).
+RECORDED = [
+    ("next", "strike", "Strike", "1-block target", lambda a: a["fee_by_block_target"]["1"] / 1000),
+    ("three", "augur", "Augur", "3 blocks, 80% confidence", lambda a: a["estimates"]["3"]["probabilities"]["0.80"]["fee_rate"]),
+    ("three", "bitcoiner", "Bitcoiner.live", "30 minutes", lambda a: a["estimates"]["30"]["sat_per_vbyte"]),
+]
+
+
+def recorded(con, quotes, service, value):
+    """{tip: quote} for a recorded service, leaving out answers that came after the next block had been seen."""
+    if quotes is None:
+        return {}
+    blocks = {h: (tip_hash, seen) for h, tip_hash, seen in con.execute("select height, hash, first_seen from blocks")}
+    out = {}
+    for tip, tip_hash, answered, raw in quotes.execute(
+            "select tip_height, tip_hash, answered_at, raw from quotes where service = ? and raw is not null", (service,)):
+        after = blocks.get(tip + 1, (None, None))
+        late = tip + 1 in blocks and (after[1] is None or answered >= after[1])
+        if blocks.get(tip, (None,))[0] == tip_hash and not late:
+            try:
+                out[tip] = float(value(json.loads(raw)))
+            except (KeyError, TypeError, ValueError):
+                continue          # it answered without the quote we need
+    return out
 
 
 def record(con, contestants, k, threshold, tip, since, until):
@@ -102,13 +104,12 @@ def score(b, lowest, common):
             "avg_cost": sum(b[h] for h in common) * TX_VSIZE / len(common) if common else None}
 
 
-def build(con, sample):
+def build(con, sample, quotes=None):
     threshold = {h: t for h, t in con.execute(
         "select height, threshold from blocks where fee_source != 'summary-raw' and threshold is not null")}
     tip = latest(con)
     seen = con.execute("select coalesce(first_seen, timestamp) from blocks where height = ?", (tip,)).fetchone()[0]
     since = con.execute("select min(first_seen) from bids join blocks on height = tip_height where contestant like 'steady/%'").fetchone()[0]
-    extra = unlogged()
     tabs = []
     for tab in TABS:
         k = tab["k"]
@@ -121,8 +122,13 @@ def build(con, sample):
             services.append({"id": sid, "name": name, "detail": detail, "ours": against is None, "quote": b.get(tip)}
                             | score(b, lowest, common) | {"race": score(raced[sid], race_low, race_tips)}
                             | ({"against": against} if against else {}))
-        services += [{"id": s, "name": n, "detail": d, "ours": False, "quote": q, "scored": 0, "on_time": 0, "avg_cost": None}
-                     for t, s, n, d, q in extra if t == tab["id"]]
+        for t, sid, name, detail, value in RECORDED:
+            if t != tab["id"]:
+                continue
+            b = recorded(con, quotes, sid, value)
+            both = [h for h in sorted(lowest) if h in b and h in bids["ours"]]
+            services.append({"id": sid, "name": name, "detail": detail, "ours": False, "quote": b.get(tip)}
+                            | score(b, lowest, both) | {"ours_there": score(bids["ours"], lowest, both)})
         shown = common[-CHART_BLOCKS:]
         tabs.append({"id": tab["id"], "label": tab["label"], "k": k, "services": services, "history": {
             "tips": shown, "needed": [round(lowest[h], 4) for h in shown],
@@ -135,6 +141,15 @@ def build(con, sample):
 def latest(con):
     """The newest block our model has bid on; None before its first bid."""
     return con.execute("select max(tip_height) from bids where contestant = 'steady/h3-vs-core3'").fetchone()[0]
+
+
+def ready(con, quotes, now, patience=45):
+    """The newest block our model has bid on, once the recorded services have answered too or had their time."""
+    tip = latest(con)
+    if tip is None or quotes is None or quotes.execute("select 1 from quotes where tip_height = ?", (tip,)).fetchone():
+        return tip
+    seen = con.execute("select coalesce(first_seen, timestamp) from blocks where height = ?", (tip,)).fetchone()[0]
+    return tip if now - seen > patience else None
 
 
 def chain_height():
@@ -212,13 +227,15 @@ def main():
         p.error("--sample is written once, and never published")
     out = DATA / ("sample.json" if a.sample else "board.json")
     con = sqlite3.connect(f"file:{a.db}?mode=ro", uri=True)
+    path = a.db.with_name("quotes.sqlite")
+    quotes = sqlite3.connect(f"file:{path}?mode=ro", uri=True) if path.exists() else None
 
     def fresh():
-        board = build(con, a.sample)
+        board = build(con, a.sample, quotes)
         report(board, out)
         return board
 
-    watch = Watch(lambda: latest(con), fresh, lambda board: save(board, out), publish if a.publish else None)
+    watch = Watch(lambda: ready(con, quotes, time.time()), fresh, lambda board: save(board, out), publish if a.publish else None)
     while True:
         watch.step(time.time())
         if not a.watch:

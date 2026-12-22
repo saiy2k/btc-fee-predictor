@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the collector, the retrain loop and the fee page's board builder as macOS login agents, so the race comes back after a restart.
+# Run the collector, the retrain loop, the quote recorder and the fee page's board builder as macOS login agents, so the race comes back after a restart.
 # launchd starts live/keepalive.sh for each at login (and at install), and starts it again if it exits;
 # keepalive.sh restarts the Python process itself, as before. Another agent backs up the bid record to
 # Google Cloud Storage (live/backup.py) at login and every day at 06:30 local time. The agents run only
@@ -7,17 +7,17 @@
 #
 #   live/launchd.sh install     # installs the agents not yet loaded; refuses while a hand-started keepalive.sh runs
 #   live/launchd.sh status
-#   live/launchd.sh uninstall   # stops all four and removes the agents
+#   live/launchd.sh uninstall   # stops all of them and removes the agents
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 AGENTS="$HOME/Library/LaunchAgents"
 DOMAIN="gui/$(id -u)"
 UV=$(command -v uv)
-JOBS="collector retrain board backup"
+JOBS="collector retrain quotes board backup"
 
-plist() {  # $1: collector | retrain | board | backup. The collector bids against the clock, so it runs unthrottled.
-  case "$1" in collector) ptype=Interactive ;; retrain) ptype=Standard ;; *) ptype=Background ;; esac
+plist() {  # $1: collector | retrain | quotes | board | backup. The collector bids against the clock, so it runs unthrottled.
+  case "$1" in collector) ptype=Interactive ;; retrain|quotes) ptype=Standard ;; *) ptype=Background ;; esac
   if [ "$1" = backup ]; then
     program="<string>$UV</string><string>run</string><string>python</string><string>-m</string><string>live.backup</string>"
     when="<key>StartCalendarInterval</key><dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>30</integer></dict>"

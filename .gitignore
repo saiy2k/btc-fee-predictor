@@ -9,6 +9,9 @@ live/collector.log
 live/bids.sqlite
 live/bids.sqlite-shm
 live/bids.sqlite-wal
+live/quotes.sqlite
+live/quotes.sqlite-shm
+live/quotes.sqlite-wal
 logs/
 models/
 experiments/results/*.pkl

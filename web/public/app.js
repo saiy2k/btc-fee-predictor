@@ -141,9 +141,9 @@ function renderPay(tab) {
   $("record-note").textContent = scoredNote(ours.scored, `, for a ${tx_vsize} vB payment`);
   $("race-note").textContent = raceNote(tab);
 
-  const rest = tab.services.filter((s) => !s.ours && !s.scored && s.quote != null);
+  const rest = tab.services.filter((s) => s.ours_there && s.quote != null);
   $("unscored").textContent = rest.length
-    ? `Also quoting now, not scored yet: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
+    ? `Also quoting now: ${rest.map((s) => `${s.name} ${rate(s.quote)}`).join(" · ")}` : "";
 }
 
 // Hover, tap or arrow keys on a row of dots: the same block is marked in every row of that comparison (one of our
@@ -215,12 +215,19 @@ function renderServices(tab) {
   $("services").replaceChildren(...tab.services.map((s) => {
     const name = el("th", { scope: "row" }, s.name, el("span", {}, s.detail));
     const row = el("tr", { className: s.ours ? "ours" : "" }, name, el("td", { className: "num" }, rate(s.quote)));
-    if (s.scored) row.append(el("td", { className: "num" }, percent(s)), el("td", { className: "num" }, whole(s.avg_cost)));
+    // Recorded services started later than the others, so they show our score on the same blocks, once there are enough.
+    if (s.ours_there && s.scored < FEW) row.append(el("td", { className: "num none", colSpan: 2 }, s.scored ? `${s.scored} of ${FEW} blocks so far` : "Not scored yet"));
+    else if (s.ours_there) row.append(
+      el("td", { className: "num" }, percent(s), el("span", {}, `ours ${percent(s.ours_there)}`)),
+      el("td", { className: "num" }, whole(s.avg_cost), el("span", {}, `ours ${whole(s.ours_there.avg_cost)}`)));
+    else if (s.scored) row.append(el("td", { className: "num" }, percent(s)), el("td", { className: "num" }, whole(s.avg_cost)));
     else row.append(el("td", { className: "num none", colSpan: 2 }, "Not scored yet"));
     return row;
   }));
   const n = tab.services.find((s) => s.ours).scored;
-  $("scored").textContent = scoredNote(n);
+  const apart = tab.services.filter((s) => s.ours_there?.scored >= FEW);
+  $("scored").textContent = scoredNote(n) + (apart.length
+    ? ` ${apart.map((s) => `${s.name}: ${whole(s.scored)} blocks`).join(", ")}, with our score on those same blocks under it.` : "");
   $("rule").textContent = "Every service is asked right after a block arrives. " + (tab.k === 1
     ? "Its quote is on time if it was at least the entry price of the next block."
     : `Its quote is on time if it was at least the entry price of one of the next ${tab.k} blocks.`);

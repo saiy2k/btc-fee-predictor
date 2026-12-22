@@ -44,16 +44,6 @@
      "avg_cost": 196.04573705179286
     },
     {
-     "id": "bitgo",
-     "name": "BitGo",
-     "detail": "1-block target",
-     "ours": false,
-     "quote": 2.0,
-     "scored": 0,
-     "on_time": 0,
-     "avg_cost": null
-    },
-    {
      "id": "strike",
      "name": "Strike",
      "detail": "1-block target",
@@ -61,17 +51,12 @@
      "quote": 2.0,
      "scored": 0,
      "on_time": 0,
-     "avg_cost": null
-    },
-    {
-     "id": "blockcypher",
-     "name": "BlockCypher",
-     "detail": "\u201chigh\u201d, target not stated",
-     "ours": false,
-     "quote": 2.333,
-     "scored": 0,
-     "on_time": 0,
-     "avg_cost": null
+     "avg_cost": null,
+     "ours_there": {
+      "scored": 0,
+      "on_time": 0,
+      "avg_cost": null
+     }
     }
    ],
    "history": {
@@ -492,17 +477,12 @@
      "quote": 1.0,
      "scored": 0,
      "on_time": 0,
-     "avg_cost": null
-    },
-    {
-     "id": "bitgo",
-     "name": "BitGo",
-     "detail": "3-block target",
-     "ours": false,
-     "quote": 1.0,
-     "scored": 0,
-     "on_time": 0,
-     "avg_cost": null
+     "avg_cost": null,
+     "ours_there": {
+      "scored": 0,
+      "on_time": 0,
+      "avg_cost": null
+     }
     },
     {
      "id": "bitcoiner",
@@ -512,7 +492,12 @@
      "quote": 2.0,
      "scored": 0,
      "on_time": 0,
-     "avg_cost": null
+     "avg_cost": null,
+     "ours_there": {
+      "scored": 0,
+      "on_time": 0,
+      "avg_cost": null
+     }
     }
    ],
    "history": {

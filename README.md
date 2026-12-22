@@ -130,7 +130,7 @@ A check that the planned migration game separates good and bad strategies: 1,709
 | `live/` | The live benchmark: collector, contestants, scorer, report and the retrain loop. `live/record/` holds the compressed bid log up to the end of the race |
 | `web/` | The fee page: plain HTML, CSS and JavaScript, and the script that builds its data |
 | `game/` | Save the Sats rules, fixed strategies, the hindsight oracle and the score-spread check |
-| `tests/` | 167 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
+| `tests/` | 173 tests, including the leakage rule (no input may be newer than the moment of prediction), a numerical check of backprop, and checks that the scoreboard only trains on known outcomes |
 | `reports/`, `research_notes/` | A survey of Bitcoin post-quantum proposals, written for the migration game |
 | `PLAN.md`, `TECH_DESIGN.md`, `docs/` | The original plan and design, the log of the 14 December run, the log of the race, and the plan for the web page |
 
@@ -183,11 +183,12 @@ The other periods, with the same three data steps for each:
 
 ## Data sources
 
-The bid log and the results here contain figures from these services. Thanks to all three; the data is theirs, and the licence below covers only this project's own code and text.
+The bid log and the results here contain figures from these services. Thanks to all of them; the data is theirs, and the licence below covers only this project's own code and text.
 
 - Per-block fee statistics and block transaction summaries: the [mempool.space](https://mempool.space) API.
 - Minute-by-minute mempool history since December 2016: [Jochen Hoenicke's mempool log](https://mempool.jhoenicke.de/).
 - Bitcoin Core fee estimates in the live benchmark: Blockstream's Esplora API.
+- Other fee services on the page: [Strike](https://bitcoinchainfees.strike.me), [Augur](https://github.com/block/bitcoin-augur) by Block, and [Bitcoiner.live](https://bitcoiner.live), whose data is under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): non-commercial use only.
 
 ## Licence
 
