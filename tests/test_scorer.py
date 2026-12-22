@@ -1,7 +1,8 @@
 import time
 
+from core.cost import TX_VSIZE
 from live.db import connect
-from live.scorer import TX_VSIZE, score_matured
+from live.scorer import score_matured
 
 
 def setup(thresholds):

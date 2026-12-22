@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from live.scorer import TX_VSIZE
+from core.cost import TX_VSIZE
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+from concurrent.futures import wait
 
 import httpx
 import pytest
@@ -98,17 +99,37 @@ def world(monkeypatch):
 
 @pytest.fixture
 def src(world):
+    """Sources in the made-up world. `sent` lists every question handed to its threads, for `settle`."""
     s = Sources()
     s.client = httpx.Client(transport=httpx.MockTransport(world.answer))
+    s.sent, submit = [], s.pool.submit
+
+    def tracked(*args, **kwargs):
+        future = submit(*args, **kwargs)
+        s.sent.append(future)
+        return future
+    s.pool.submit = tracked
     return s
+
+
+def settle(src):
+    """Wait for every question still on its way. Sources.each hands back the first answers and lets the slower ones
+    run on, and what those find out about a server (its standing, its address) lands when they are through: without
+    this, before or after a test looks, as the threads happen to run."""
+    landed = 0
+    while landed < len(src.sent):
+        landed = len(src.sent)
+        wait(src.sent[:landed])
 
 
 @pytest.fixture
 def con(world, src, tmp_path):
-    """A database with the 20 blocks up to BASE + 25."""
+    """A database with the 20 blocks up to BASE + 25, and no question about them still on its way: a test that
+    changes the world would otherwise have some of them answered by the new one."""
     c = connect(tmp_path / "bids.sqlite")
     for h in range(BASE + 6, BASE + 26):
         collector.fill_block(c, src, h)
+    settle(src)
     return c
 
 
@@ -291,6 +312,7 @@ def test_a_start_on_a_line_where_only_the_second_addresses_answer(con, src, worl
     assert collector.catch_up(con, src) == BASE + 25
     assert src.servers == [A, C, B] and src.ways[A][0] == "2001:db8::1" and src.standing[B] == SILENT
     new_block(con, src, world)
+    settle(src)                # the bids only wait for the first good server; the other is rated when its answer is in
     assert len(bids(con, BASE + 26)) == 4 and src.standing[A] == GOOD
 
 

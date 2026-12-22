@@ -2,7 +2,7 @@
 
 Each day's CDF curves come from a model trained only on labels known before that day began
 (model_a.duel.walk); the opponents' quotes and the outcomes are the live board's own
-(experiments.opponents). The policy only sees outcomes of tips whose window had closed.
+(model_a.opponents). The policy only sees outcomes of tips whose window had closed.
 
     uv run python -m experiments.duel_replay [--db live/bids.sqlite] [--recipe r14] [--seeds 0]
 """
@@ -17,9 +17,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from experiments.opponents import DB, DUELS, load
+from experiments.opponents import DUELS
 from model_a.duel import walk
 from model_a.duel_policy import Duel, compare, hindsight_lam, replay
+from model_a.opponents import DB, load
 
 OUT = Path(__file__).resolve().parent / "results"
 

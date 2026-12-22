@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "web" / "public" / "data"
 POLL_SECONDS = 10
 RACE_START = 1797577200
-TX_VSIZE = 140
+TX_VSIZE = 140        # the same as core/cost.py: this script runs on its own, without the package
 CHART_BLOCKS = 72
 
 OURS = "Our model"

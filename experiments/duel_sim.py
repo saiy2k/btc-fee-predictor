@@ -30,8 +30,9 @@ import numpy as np
 import pandas as pd
 
 from experiments.duel_replay import aligned
-from experiments.opponents import DB, DUELS
+from experiments.opponents import DUELS
 from model_a.duel_policy import Duel, Race, compare, outlook, replay, replay_race
+from model_a.opponents import DB
 
 OUT = Path(__file__).resolve().parent / "results"
 TRIAL_TIPS = 430          # about 3 days of blocks, the frozen race

@@ -19,9 +19,10 @@ from pathlib import Path
 
 import numpy as np
 
-from experiments.opponents import DB, DUELS
+from experiments.opponents import DUELS
 from model_a.duel import utc, walk
 from model_a.duel_policy import hindsight_lam
+from model_a.opponents import DB
 from model_a.walkforward import Bids, tune
 from model_a.wide import load_wide
 

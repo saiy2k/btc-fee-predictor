@@ -21,9 +21,9 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 
-from experiments.opponents import DB, load
 from model_a import gate
 from model_a.duel import RECIPES, chances, grid_of, known_before, train
+from model_a.opponents import DB, load
 from model_a.wide import load_wide
 
 MODELS = Path(__file__).resolve().parent.parent / "models"

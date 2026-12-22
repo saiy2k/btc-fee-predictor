@@ -23,7 +23,7 @@ import pandas as pd
 
 from core.features import History, MissingInput
 from core.mempool import FEE_BUCKETS
-from experiments.opponents import DB
+from model_a.opponents import DB
 
 BUCKETS = np.array(FEE_BUCKETS, dtype=float)
 BLOCK = 997_900.0       # vbytes in a projected block, as recorded
@@ -53,7 +53,7 @@ def rule(blocks: list[dict], step: float) -> tuple[float, float]:
 
 
 def quotes(blocks: list[dict]) -> dict[str, float]:
-    """The three quotes of this run's duels, named as in experiments/opponents.py."""
+    """The three quotes of this run's duels, named as in model_a/opponents.py."""
     fast, half = rule(blocks, 0.001)
     return {"mp_fastest": max(fast + 0.5, 1.0), "mp_fastest_int": rule(blocks, 1.0)[0], "mp_halfhour": max(half + 0.25, 0.5)}
 
@@ -93,7 +93,7 @@ def rebuilt(heights: np.ndarray) -> pd.DataFrame:
 
 def main() -> None:
     con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
-    from experiments.opponents import load
+    from model_a.opponents import load
     real = load().set_index("tip_height")[["mp_fastest", "mp_fastest_int", "mp_halfhour"]]
     snap = {h: json.loads(b) for h, b in con.execute("select tip_height, mempool_blocks from snapshots where mempool_blocks is not null")}
     given = pd.DataFrame({h: quotes(b) for h, b in snap.items()}).T

@@ -20,8 +20,9 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
+from core.cost import TX_VSIZE
 from experiments.common import RESULTS
-from model_a.walkforward import TX_VSIZE, _subset, tune
+from model_a.walkforward import _subset, tune
 from model_a.wide import load_wide
 
 DB = "live/bids.sqlite"

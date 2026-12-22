@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from live.scorer import TX_VSIZE
+from core.cost import TX_VSIZE
 from model_a.dataset import ERAS, load
 
 

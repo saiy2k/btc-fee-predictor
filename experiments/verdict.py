@@ -20,8 +20,8 @@ import json
 import sqlite3
 from pathlib import Path
 
-from experiments.opponents import DB
 from experiments.standings import SPECS, pairs, tally
+from model_a.opponents import DB
 
 FROZEN = SPECS.parent / "frozen.json"
 OUT = Path(__file__).resolve().parent / "results" / "verdict.json"
