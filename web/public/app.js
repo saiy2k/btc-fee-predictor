@@ -114,7 +114,7 @@ function renderPay(tab) {
   const need = tab.history.needed.slice(-DOTS);
   const short = new Date(since * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
   const head = el("div", { className: "head" }, el("span"), el("span", { className: "num" }, "Got in", el("small", {}, `since ${short}`)),
-    el("span", { className: "num" }, "Avg cost", el("small", {}, "sats")), el("span", { className: "num" }, "Ours costs"));
+    el("span", { className: "num" }, "Avg cost", el("small", {}, "sats")), el("span", { className: "num" }, "vs ours"));
   // Each of our bids, followed by the services it was tuned against (docs/beat-mempool-core-log.md).
   const scored = tab.services.filter((s) => s.scored && tab.history.bids[s.id]);
   const mine = scored.filter((s) => s.ours);
@@ -128,7 +128,7 @@ function renderPay(tab) {
         "aria-label": `Got in ${got} of the last ${bids.length} blocks. Arrow keys step through the blocks.` },
         ...bids.map((v, i) => el("i", { className: v >= need[i] ? "in" : "out" }))),
       el("span", { className: "count", ariaHidden: "true" }, `${got} of last ${bids.length}`));
-    const diff = Math.round(100 * (match(s).avg_cost / s.avg_cost - 1));
+    const diff = Math.round(100 * (s.avg_cost / match(s).avg_cost - 1));   // about the row's service, like the other columns
     const vs = s.ours ? "" : diff === 0 ? "the same" : `${Math.abs(diff)}% ${diff < 0 ? "less" : "more"}`;
     const name = el("span", {}, s.name, ...(s.ours && mine.length > 1 ? [el("small", {}, s.detail)] : []));
     const cls = s.ours ? (s === mine[0] ? "row ours" : "row ours group") : "row";
