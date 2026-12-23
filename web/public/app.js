@@ -108,9 +108,14 @@ function raceNote(tab) {
 function renderPay(tab) {
   const { tx_vsize, since } = state.data;
   const ours = tab.services.find((s) => s.ours);
-  $("ask").textContent = state.stale ? "Our last bid, now out of date" : tab.k === 1 ? "To get into the next block, pay" : `To get in within the next ${tab.k} blocks, pay`;
-  $("hero").textContent = rate(ours.quote);
-  $("typical").textContent = ours.quote == null ? "" : `About ${whole(ours.quote * tx_vsize)} sats for a typical payment`;
+  // Without the fee data we can't bid, and the next chance is the next block.
+  const none = ours.quote == null, target = tab.k === 1 ? "the next block" : `the next ${tab.k} blocks`;
+  $("ask").textContent = none ? (state.stale ? `We had no rate for ${target} when updates stopped` : `No rate for ${target} right now`)
+    : state.stale ? "Our last bid, now out of date" : tab.k === 1 ? "To get into the next block, pay" : `To get in within the next ${tab.k} blocks, pay`;
+  $("hero").textContent = none ? "" : rate(ours.quote);
+  $("hero").parentElement.hidden = none;
+  $("typical").textContent = !none ? `About ${whole(ours.quote * tx_vsize)} sats for a typical payment`
+    : state.stale ? "" : "We couldn’t work one out at the last block, and will try again at the next.";
 
   const need = tab.history.needed.slice(-DOTS);
   const short = new Date(since * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -291,7 +296,10 @@ function renderChart(tab) {
   const y = (v) => top + (H - top - bottom) * (1 - (Math.log(v) - lo) / (hi - lo));
   const base = H - bottom;
   // A step line with softly rounded corners: one level per block, held until the next.
-  const stairs = (vals) => {
+  // Only the current quote can be missing; the line then ends a block earlier.
+  const stairs = (quotes) => {
+    const vals = quotes.at(-1) == null ? quotes.slice(0, -1) : quotes;
+    if (!vals.length) return "";
     let d = `M${left},${y(vals[0])}`;
     vals.forEach((v, i) => {
       const edge = left + step * (i + 1), here = y(v);
@@ -340,8 +348,10 @@ function renderChart(tab) {
   root.append(marks);
   // The latest bid is the one that matters now: a larger dot, named with its value.
   const last = mine.v.at(-1);
-  g.append(svg("circle", { class: "now", cx: x(n - 1), cy: y(last), r: 5.5 }));
-  text(x(n - 1) + 10, y(last) + 4, rate(last), { class: "end" });
+  if (last != null) {
+    g.append(svg("circle", { class: "now", cx: x(n - 1), cy: y(last), r: 5.5 }));
+    text(x(n - 1) + 10, y(last) + 4, rate(last), { class: "end" });
+  }
 
   // Hover, touch and arrow keys all show the same readout.
   let at = null;
